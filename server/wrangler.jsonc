@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "path-of-retards-accounts",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "observability": { "enabled": true },
+  // The id is filled in when you create the database. See README.
+  "d1_databases": [{ "binding": "DB", "database_name": "path-of-retards", "database_id": "REPLACE_WITH_D1_ID", "migrations_dir": "migrations" }],
+  "triggers": { "crons": ["17 4 * * *"] }
+}

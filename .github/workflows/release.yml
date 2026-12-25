@@ -1,0 +1,48 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  accounts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npm ci
+        working-directory: server
+      - run: npm test
+        working-directory: server
+  windows:
+    needs: accounts
+    runs-on: windows-latest
+    permissions:
+      contents: write # only used to publish the release on a tag
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist
+      - name: Publish early-access release
+        if: startsWith(github.ref, 'refs/tags/v0.')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The in-app updater reads latest.yml, so the tag and package.json must agree.
+          test "$TAG" = "v$(node -p "require('./package.json').version")"
+          gh release create "$TAG" dist/PathOfRetards-*.exe dist/PathOfRetards-*.exe.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --prerelease --title "Early access $TAG" --notes-file docs/release-notes.md

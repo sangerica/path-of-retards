@@ -1,0 +1,72 @@
+{
+  "name": "path-of-retards",
+  "version": "0.1.0",
+  "description": "Early access AI advisor overlay for Path of Exile 2",
+  "main": "src/main.js",
+  "scripts": {
+    "postinstall": "node scripts/vendor.js",
+    "start": "electron .",
+    "test": "node --test test/core.test.js test/build.test.js",
+    "test:app": "node test/app.js",
+    "dist": "electron-builder --win --x64 --publish never"
+  },
+  "author": "Path of Retards contributors",
+  "license": "MIT",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "electron-updater": "^6.8.11",
+    "fast-xml-parser": "^5.12.2",
+    "koffi": "^3.5.1",
+    "uiohook-napi": "^1.5.5"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^6.0.0",
+    "@huggingface/transformers": "^4.3.2",
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
+    "lucide-static": "^1.96.0",
+    "onnxruntime-web": "1.31.0-dev.20260914-8d85527a0"
+  },
+  "productName": "Path of Retards",
+  "private": true,
+  "build": {
+    "appId": "io.github.pathofretards",
+    "productName": "Path of Retards",
+    "files": [
+      "src/**",
+      "vendor/**",
+      "build/icon.png",
+      "package.json",
+      "!node_modules/uiohook-napi/{src,libuiohook}/**",
+      "!node_modules/uiohook-napi/prebuilds/{darwin,linux}*/**",
+      "!node_modules/uiohook-napi/prebuilds/win32-arm64/**",
+      "!node_modules/koffi/{src,vendor,doc}/**"
+    ],
+    "asarUnpack": [
+      "**/*.node"
+    ],
+    "npmRebuild": false,
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "PathOfRetards-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "sangerica",
+      "repo": "path-of-retards",
+      "releaseType": "prerelease"
+    }
+  },
+  "accountServer": "",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sangerica/path-of-retards.git"
+  }
+}
