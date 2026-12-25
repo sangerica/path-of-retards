@@ -91,12 +91,15 @@ async function finish(r) {
   say('Working out what you said'); level(0.15);
   try {
     const pcm = (await new OfflineAudioContext(1, 1, 16000).decodeAudioData(await new Blob(r.chunks).arrayBuffer())).getChannelData(0).slice();
+    // Given silence, the speech model makes words up.
+    let loud = 0; for (let i = 0; i + 1600 <= pcm.length; i += 1600) loud = Math.max(loud, Math.sqrt(pcm.subarray(i, i + 1600).reduce((t, v) => t + v * v, 0) / 1600));
+    if (loud < 0.004) return fail("Didn't hear anything. Check which microphone Windows is using.");
     const text = (await transcribe(pcm)).replace(/\[[^\]]*\]|\([^)]*\)/g, '').trim();
     if (!text) return fail("Didn't catch that. Try again a little closer to the mic.");
     say(text);
     const res = await por.call('spoken', text);
     if (res.error && !res.done) fail(res.error);
-  } catch (e) { fail(/fetch|network/i.test(e.message) ? 'Speech needs a one-time download. Check your connection and try again.' : `Speech didn't work: ${e.message}`); }
+  } catch (e) { fail(/fetch|network|\(\d{3}\)/i.test(e.message) ? 'Speech needs a one-time download. Check your connection and try again.' : `Speech didn't work: ${e.message}`); }
 }
 function fail(t) { say(t); setTimeout(() => { if (!rec && $('#heard').textContent === t) $('#voice').hidden = true; }, 4500); }
 
