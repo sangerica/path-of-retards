@@ -13,8 +13,8 @@ const SOUND = { loot: [523, 784, 1047], sell: [311, 233], saved: [523] };
 // ---------- toasts ----------
 function toast(t) {
   // Deliberately not the exact filter colours, or the screen watcher would spot its own alert.
-  const c = t.kind === 'loot' ? { jackpot: '#ff8fce', unique: '#e08a48', currency: '#b79cf0', custom: '#e8d56a' }[t.tier] : t.kind === 'sell' ? '#f08a5c' : '#9fb4c4';
-  const el = h('div', { class: `toast ${t.kind} ${t.level || ''}`, style: `--c:${c}` }, h('div', { class: 'dot' }, icon({ loot: 'gem', sell: 'triangle-alert', saved: 'check' }[t.kind] || 'bell')), h('div', {}, h('h3', {}, t.title), t.detail && h('p', {}, t.detail)));
+  const c = t.kind === 'loot' ? { jackpot: '#ff8fce', unique: '#e08a48', currency: '#b79cf0', custom: '#e8d56a', level: '#b5dd6a' }[t.tier] : t.kind === 'sell' ? '#f08a5c' : t.kind === 'boss' ? '#e2c873' : '#9fb4c4';
+  const el = h('div', { class: `toast ${t.kind} ${t.level || ''}`, style: `--c:${c}` }, t.art ? h('div', { class: 'dot pic' }, art(t.art)) : h('div', { class: 'dot' }, icon({ loot: 'gem', sell: 'triangle-alert', saved: 'check', boss: 'swords' }[t.kind] || 'bell')), h('div', {}, h('h3', {}, t.title), t.detail && h('p', {}, t.detail)));
   $('#toasts').prepend(el);
   while ($('#toasts').children.length > 4) $('#toasts').lastChild.remove();
   setTimeout(() => el.remove(), t.kind === 'saved' ? 2500 : t.level === 'upgrade' ? 9000 : 6000);
@@ -28,13 +28,24 @@ function clearCard() { $('#card').replaceChildren(); $('#toasts').style.display 
 function verdict({ a, b, result: r }) {
   if (!r.ok) return toast({ kind: 'info', title: "Can't compare those", detail: r.error });
   card(14000, h('h2', {}, r.winner ? `${{ a, b }[r.winner].name} is better` : 'Too close to call'), h('p', { class: 'by' }, r.winner ? `Ahead by ${r.margin}% for your build` : 'Within 5% for your build'),
-    h('div', { class: 'vs' }, h('div', { class: `n r-${a.rarity}` }, a.name), h('div'), h('div', { class: `n r-${b.rarity}` }, b.name),
+    h('div', { class: 'vs' }, h('div', { class: `n r-${a.rarity}` }, a.art && art(a.art), a.name), h('div'), h('div', { class: `n r-${b.rarity}` }, b.art && art(b.art), b.name),
       r.rows.filter((x) => x.matters && x.diff).slice(0, 7).flatMap((x) => [h('div', { class: x.diff < 0 ? 'up' : 'no' }, x.aText), h('div', { class: 'm' }, x.label), h('div', { class: x.diff > 0 ? 'up' : 'no' }, x.bText)])));
 }
 function answer(d) {
   $('#voice').hidden = true;
   card(d.done ? Math.min(40000, 8000 + (d.text || d.error || '').length * 55) : 0, h('div', { class: 'q' }, d.question), h('div', { class: 'a' + (d.error ? ' err' : '') }, d.error || d.text || 'Looking into it'));
-  if (d.speak && d.text) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(d.text)); }
+  if (d.speak) talkBack(d);
+}
+// Talks back a sentence at a time, so it starts before the whole answer has arrived.
+const LANG = { english: 'en', romanian: 'ro', german: 'de', french: 'fr', spanish: 'es', portuguese: 'pt', italian: 'it', polish: 'pl', russian: 'ru', turkish: 'tr', korean: 'ko', japanese: 'ja', chinese: 'zh' };
+let spokenTo = { q: null, n: 0 };
+function talkBack(d) {
+  if (spokenTo.q !== d.question || spokenTo.done) { spokenTo = { q: d.question, n: 0, done: false }; speechSynthesis.cancel(); }
+  const all = (d.error || d.text || '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_#`]/g, ''), rest = all.slice(spokenTo.n);
+  const end = d.done ? rest.length : Math.max(...[...rest.matchAll(/[.!?。！？](?=\s)/g)].map((m) => m.index + 1), 0);
+  const voices = speechSynthesis.getVoices(), v = voices.find((x) => x.name === S.voice) || voices.find((x) => x.lang.toLowerCase().startsWith(LANG[S.voiceLang])) || null;
+  for (const part of rest.slice(0, end).split(/(?<=[.!?])\s+|(?<=[。！？])/)) if (part.trim()) { const u = new SpeechSynthesisUtterance(part.trim()); if (v) { u.voice = v; u.lang = v.lang; } speechSynthesis.speak(u); }
+  spokenTo.n += end; spokenTo.done = d.done;
 }
 
 // ---------- compare cursor ----------
@@ -106,7 +117,7 @@ async function startWatch() {
       if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
       cx.imageSmoothingEnabled = false; cx.drawImage(v, 0, 0, W, H);
       const found = Loot.detectTiers(cx.getImageData(0, 0, W, H).data, W, H);
-      for (const id of fresh(found, Date.now())) if (S.alerts[id]) toast({ kind: 'loot', tier: id, title: Loot.TIERS[id].label, detail: 'On your screen now. Look for the bright label.', sound: S.alerts.sound });
+      for (const id of fresh(found, Date.now())) if (S.alerts[id]) toast({ kind: 'loot', tier: id, title: Loot.TIERS[id].label, detail: id === 'level' ? `On your screen now. Worth picking up here: ${S.worth.picks.filter((p) => !p.off).slice(0, 3).map((p) => p.name).join(', ')}.` : 'On your screen now. Look for the bright label.', sound: S.alerts.sound });
     }, 500);
   } catch (e) {
     watch = null; console.error('Screen watch failed:', e.message);

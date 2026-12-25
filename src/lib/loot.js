@@ -7,21 +7,35 @@
       bases: ['Mirror of Kalandra', 'Divine Orb', "Perfect Jeweller's Orb", "Hinekora's Lock", 'Fracturing Orb'] },
     unique: { label: 'Unique drop', rgb: [0, 232, 190], effect: 'Cyan', sound: 3, rarity: 'Unique' },
     currency: { label: 'Valuable currency', rgb: [124, 40, 255], effect: 'Purple', sound: 2, bases: ['Chaos Orb', 'Orb of Annulment'] },
+    level: { label: 'Useful at your level', rgb: [168, 255, 0], effect: 'Green', sound: 4, staged: true },
     custom: { label: 'Item on your list', rgb: [255, 238, 0], effect: 'Yellow', sound: 1, bases: [] },
   };
   const START = '# >>> Path of Retards loot alerts', END = '# <<< Path of Retards loot alerts';
 
-  function buildBlock(enabled, customBases) {
+  const quote = (list) => list.map((b) => `"${b.replace(/["\r\n]/g, '').trim()}"`).join(' ');
+  // `stages` come from worth.js: what matters in each stretch of area levels.
+  function buildBlock(enabled, customBases, stages = []) {
     const out = [START, '# Made by the app. Turn alerts on or off there, not here.'];
+    const look = (t) => out.push('\tSetFontSize 45', '\tSetTextColor 0 0 0 255', `\tSetBackgroundColor ${t.rgb.join(' ')} 255`, '\tSetBorderColor 0 0 0 255',
+      `\tPlayAlertSound ${t.sound} 300`, `\tPlayEffect ${t.effect}`, `\tMinimapIcon 0 ${t.effect} Star`);
     for (const [id, t] of Object.entries(TIERS)) {
       if (!enabled[id]) continue;
+      if (t.staged) {
+        for (const r of stages) {
+          out.push('', `Show # ${t.label}`, `\tAreaLevel >= ${r.from}`, `\tAreaLevel <= ${r.to}`);
+          if (r.rarity) out.push(`\tRarity ${r.rarity}`);
+          if (r.gem) out.push(`\tGemLevel >= ${r.gem[1]}`, `\tBaseType "${r.gem[0]}"`);
+          else if (r.cls) out.push(`\tClass "${r.cls}"`); else out.push(`\tBaseType == ${quote(r.bases)}`);
+          look(t);
+        }
+        continue;
+      }
       const bases = (id === 'custom' ? customBases || [] : t.bases || []).map((b) => b.replace(/["\r\n]/g, '').trim()).filter(Boolean);
       if (!t.rarity && !bases.length) continue;
       out.push('', `Show # ${t.label}`);
       if (t.rarity) out.push(`\tRarity ${t.rarity}`);
-      else out.push(`\tBaseType == ${bases.map((b) => `"${b}"`).join(' ')}`);
-      out.push('\tSetFontSize 45', '\tSetTextColor 0 0 0 255', `\tSetBackgroundColor ${t.rgb.join(' ')} 255`, '\tSetBorderColor 0 0 0 255',
-        `\tPlayAlertSound ${t.sound} 300`, `\tPlayEffect ${t.effect}`, `\tMinimapIcon 0 ${t.effect} Star`);
+      else out.push(`\tBaseType == ${quote(bases)}`);
+      look(t);
     }
     out.push('', END, '');
     return out.join('\r\n');

@@ -6,7 +6,7 @@
   "scripts": {
     "postinstall": "node scripts/vendor.js",
     "start": "electron .",
-    "test": "node --test test/core.test.js test/build.test.js",
+    "test": "node --test test/core.test.js test/build.test.js test/worth.test.js",
     "test:app": "node test/app.js",
     "dist": "electron-builder --win --x64 --publish never"
   },

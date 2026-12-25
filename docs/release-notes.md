@@ -6,6 +6,9 @@ First early-access build. Expect rough edges.
 - Warnings before you sell an upgrade, in towns and hideouts
 - Alerts for jackpot currency, uniques and items on your own list
 - Questions answered by Claude, with your own API key
+- Real in-game item and skill pictures
+- A list of what's worth picking up for your level and act, plus your own list
+- Spoken answers when you ask by voice
 - Path of Building 2 import
 - Updates from inside the app
 - Optional accounts that sync your build, once the account server is online

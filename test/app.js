@@ -19,7 +19,7 @@ const until = async (what, f, ms = 8000) => { for (const t = Date.now(); Date.no
   const srv = await (await import('../server/test/start.js')).start();
   const feed = require('http').createServer((q, r) => { r.end(q.url.includes('latest-linux.yml') ? 'version: 9.9.9\nfiles:\n  - url: a.AppImage\n    sha512: AAAA\n    size: 1\npath: a.AppImage\nsha512: AAAA\nreleaseDate: 2026-12-25T00:00:00.000Z\n' : ''); }).listen(18799);
   const env = { ...process.env, POR_ACCOUNT_URL: srv.url, POR_UPDATE_URL: 'http://127.0.0.1:18799', NO_PROXY: '127.0.0.1,localhost', POR_USER_DATA: tmp, POR_FAKE_GAME: '1', POR_FILTER_DIR: filters, POR_TEST: '1' };
-  const app = await _electron.launch({ executablePath: path.join(root, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', '--enable-transparent-visuals', '--password-store=basic', '--no-proxy-server', root], env });
+  const app = await _electron.launch({ executablePath: path.join(root, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', '--enable-transparent-visuals', '--password-store=basic', root], env });
   app.process().stderr.on('data', (d) => /Error|error:/.test(d) && !/dbus|gpu|vaapi|gles|viz|ozone/i.test(d) && console.log('app:', String(d).trim()));
   const page = async (n) => { for (;;) { const w = app.windows().find((p) => p.url().includes(n)); if (w) return w; await sleep(100); } };
   await app.evaluate(({ safeStorage }) => safeStorage.setUsePlainTextEncryption?.(true));
@@ -68,6 +68,20 @@ const until = async (what, f, ms = 8000) => { for (const t = Date.now(); Date.no
     await sleep(1500); assert.ok(!/Jackpot/.test(await hud.locator('#toasts').textContent())); console.log('ok   no false alarm before the drop');
     await game.evaluate(() => { document.getElementById('drop').style.display = 'block'; });
     await until('drop on screen raises an alert', async () => /Jackpot drop/.test(await hud.locator('#toasts').textContent())); await screenShot('live-loot');
+
+    // level and act
+    const loot = panel.locator('#alerts');
+    fs.appendFileSync(log, 'Generating level 40 area "G3_7" with seed 1\n'); await until('entering a boss zone gives a heads-up', async () => /Ignagduk, the Bog Witch is here/.test(await hud.locator('#toasts').textContent()));
+    await until('picks follow the act', async () => /act 3, The Azak Bog/.test(await loot.textContent()) && /Uncut Spirit Gem \(Level 10\)/.test(await loot.textContent())); await main((p) => p.send(p.panel, 'tab', 'alerts')); await shot(panel, 'alerts');
+    await loot.getByRole('button', { name: 'Stop alerting me about Exalted Orb' }).click({ force: true }); await loot.getByLabel('Add an item').fill('orb of annulment'); await loot.getByRole('button', { name: 'Add item' }).click();
+    await until('a turned-off pick and an added item reach the filter', () => { const f = fs.readFileSync(path.join(filters, 'PathOfRetards.filter'), 'utf8'); return !f.includes('"Exalted Orb"') && f.includes('AreaLevel <= 100') && (f.match(/"Orb of Annulment"/g) || []).length === 2; });
+    if (process.env.HTTPS_PROXY || process.env.POR_ONLINE) await until('real item pictures load', () => panel.evaluate(() => { const i = [...document.querySelectorAll('#alerts img.art')]; return i.length > 6 && i.every((x) => x.complete && x.naturalWidth > 20); }), 20000);
+    await main((p) => p.handlers.set({ muted: [], customBases: [] }));
+
+    // talking back
+    await hud.evaluate(() => { window.said = []; speechSynthesis.speak = (u) => said.push(u.text); });
+    for (const [text, done] of [['Pick up the bow. It has', false], ['Pick up the bow. It has **20.5%** more damage.', false], ['Pick up the bow. It has **20.5%** more damage. Go', true]]) await main((p, d) => p.send(p.hud, 'answer', { question: 'q', speak: true, ...d }), { text, done });
+    await until('answers are spoken a sentence at a time', async () => (await hud.evaluate(() => said.join('|'))) === 'Pick up the bow.|It has 20.5% more damage.|Go'); await main((p) => p.send(p.hud, 'answer', { question: 'typed', text: 'Silent.', done: true })); assert.equal(await hud.evaluate(() => said.length), 3);
 
     // updates and account
     await until('an update is offered', async () => /Update to 9\.9\.9/.test(await panel.locator('.upd').textContent()));

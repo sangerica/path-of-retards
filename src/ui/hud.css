@@ -1,6 +1,7 @@
 #toasts{position:fixed;right:24px;top:20vh;width:376px;display:flex;flex-direction:column;gap:10px}
 .toast,.pop{background:rgba(12,14,16,.97);border:1px solid var(--line2);border-radius:11px;box-shadow:0 14px 44px rgba(0,0,0,.6);animation:in .24s cubic-bezier(.2,.9,.3,1)}
 .toast{display:flex;gap:13px;padding:14px 16px;align-items:flex-start}.toast .dot{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 15%,transparent)}
+.toast .dot.pic{background:none;width:46px;height:56px}.toast .dot .art{width:100%;height:100%}.vs .n .art{width:64px;height:84px;margin:0 auto 6px}
 .toast h3{font-size:15px;line-height:1.35}.toast p{color:var(--soft);font-size:13.500px;margin-top:2px}.toast.upgrade{border-color:var(--c)}
 @keyframes in{from{transform:translateX(30px);opacity:0}}
 #card{position:fixed;right:24px;top:14vh;width:430px}.pop{padding:18px 20px}.pop h2{font-size:18px}.pop .by{color:var(--mute);margin-bottom:12px}

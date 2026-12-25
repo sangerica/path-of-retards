@@ -13,6 +13,8 @@ This is Path of Exile 2, not the first game: they share names but differ in mech
 Questions may come from speech recognition. Read misheard game terms as the likeliest PoE2 term.
 Each question carries a <game_state> block written by the app: level, zone, build focus, saved worn gear and the last comparison. Use what is relevant and leave the rest unmentioned. The app's score is a rough weighted sum, so disagree with it when the build calls for it.`;
 
+const SPOKEN = '\n\n(Asked by voice. Your answer is read aloud mid-fight, so talk like a person: two or three short sentences, no lists, symbols, links or markdown, in the language the question was asked in.)';
+
 function describe(item) {
   const p = item.props;
   const line = [p.dps && `${p.dps} DPS (${p.physDps} phys, ${p.eleDps} ele)`, p.armour && `${p.armour} armour`, p.evasion && `${p.evasion} evasion`, p.es && `${p.es} ES`].filter(Boolean).join(', ');
@@ -20,10 +22,14 @@ function describe(item) {
 }
 
 const KEY_STATS = ['CombinedDPS', 'AverageDamage', 'Life', 'EnergyShield', 'Mana', 'Spirit', 'TotalEHP', 'Armour', 'Evasion', 'CritChance', 'PhysicalMaximumHitTaken', 'FireMaximumHitTaken', 'ColdMaximumHitTaken', 'LightningMaximumHitTaken', 'ChaosMaximumHitTaken'];
-function gameState({ profile, zone, gear, lastCompare, build }) {
+function gameState({ profile, zone, gear, lastCompare, build, worth }) {
   const out = [`Level: ${profile.level > 1 ? profile.level : 'unknown'}`, `Build focus: ${profile.damage} damage, ${profile.defence} defence`];
   if (profile.build) out.push(`Build notes from the player: ${profile.build}`);
-  if (zone) out.push(`Zone: ${zone.id} (area level ${zone.level})`);
+  if (zone) out.push(`Zone: ${worth?.place || zone.id} (area level ${zone.level}, ${worth?.act ? `act ${worth.act}` : 'endgame'})`);
+  if (worth) {
+    if (worth.bosses.length) out.push(`Bosses in this zone: ${worth.bosses.map((b) => b.name + (b.reward ? ` (drops ${b.reward})` : '')).join('; ')}`);
+    out.push(`Drops the app suggests picking up now: ${worth.picks.filter((p) => !p.off).slice(0, 10).map((p) => p.name).join(', ')}`);
+  }
   if (build) {
     out.push(`Imported from Path of Building: ${[build.ascendancy, build.className].filter(Boolean).join(' ')}, ${build.passives} passives`);
     out.push(`Skills: ${build.skills.map((x) => `${x.main ? '(main) ' : ''}${x.name}${x.supports.length ? ` [${x.supports.join(', ')}]` : ''}`).join('; ')}`);
@@ -37,9 +43,9 @@ function gameState({ profile, zone, gear, lastCompare, build }) {
 }
 
 // history holds plain text turns only, so nothing in it is tied to a model or a container.
-async function ask({ apiKey, model, question, state, history = [], onText = () => {}, client }) {
+async function ask({ apiKey, model, question, state, history = [], onText = () => {}, client, spoken = false }) {
   client ||= new Anthropic({ apiKey, timeout: 120_000 });
-  const messages = [...history.slice(-12), { role: 'user', content: `${gameState(state)}\n\n${question}` }];
+  const messages = [...history.slice(-12), { role: 'user', content: `${gameState(state)}\n\n${question}${spoken ? SPOKEN : ''}` }];
   let search = { type: 'web_search_20260318', name: 'web_search', max_uses: 3, allowed_domains: SITES };
   let container, text = '';
   for (let turn = 0; turn < 4; turn++) {

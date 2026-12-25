@@ -16,12 +16,8 @@ const btn = (text, onclick, cls = '', ic) => h('button', { class: `btn ${cls}`, 
 const wrap = (...k) => h('div', { class: 'wrap' }, k);
 const sec = (t, to) => (to ? h('button', { class: 'sec', onclick: () => go(to), style: 'font-weight:600' }, t, icon('chevron-right')) : h('h2', { class: 'sec' }, t));
 const n = (v, d = 0) => Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const gearArt = (slot, i) => {
-  const what = i ? `${i.itemClass} ${i.base}` : '';
-  const special = slot === 'weapon' ? (/\bbows?\b|crossbow/i.test(what) ? 'bow' : /sta(ff|ves)|wand|sceptre/i.test(what) ? 'staff' : null) : slot === 'offhand' && /quiver/i.test(what) ? 'quiver' : null;
-  return svg(`#g-${special || slot.replace(/\d$/, '')}`, '');
-};
-const skillTile = (name, small) => h('div', { class: 'sk' + (small ? ' s' : ''), style: `--h:${[...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 7)}` }, name.split(/\s+/).filter((w) => /^[A-Z]/.test(w)).slice(0, 2).map((w) => w[0]).join('') || name[0]);
+const gearArt = (slot, i) => art(i?.art, i ? i.name : SLOTS[slot]);
+const skillTile = (name, small) => { const box = h('div', { class: `sk pic${small ? ' s' : ''}` }), i = art(name); i.onerror = () => box.replaceWith(h('div', { class: 'sk' + (small ? ' s' : ''), style: '--h:215' }, name[0])); box.append(i); return box; };
 
 function go(t) {
   tab = t;
@@ -93,7 +89,27 @@ function renderHome() {
       : h('div', { class: 'card blank' }, h('h2', {}, 'Bring in your build'), h('p', {}, 'Paste a Path of Building 2 code to see your damage, defences, skills and gear here. The advisor uses it too.'), h('div', { class: 'row' }, btn('Import build', () => go('import'), 'main', 'file-input'), btn('Save my worn gear', () => por.call('gearScan')))),
     h('div', { class: 'two' }, h('div', {}, sec('Equipment', 'gear'), doll),
       h('div', {}, sec('Skills'), b?.skills.length ? h('ul', { class: 'skills' }, b.skills.slice(0, 9).map((x) => h('li', {}, skillTile(x.name, true), h('b', {}, x.name), h('small', {}, x.main ? 'Main' : x.supports.length ? `${x.supports.length} support${x.supports.length > 1 ? 's' : ''}` : '')))) : h('p', { class: 'lead' }, 'Your skills show up once you import a build.'),
-        b && [sec('Passive tree'), h('p', { class: 'lead', style: 'margin:0' }, h('b', { style: 'color:var(--text)' }, String(b.passives)), ' passives allocated')]))));
+        b && [sec('Passive tree'), h('p', { class: 'lead', style: 'margin:0' }, h('b', { style: 'color:var(--text)' }, String(b.passives)), ' passives allocated')])),
+    h('div', {}, sec(`Watch for now, ${where()}`, 'alerts'), h('div', { class: 'strip' }, S.worth.picks.filter((p) => !p.off).slice(0, 6).map((p) => want(p))))));
+}
+// ---------- what matters at this level and act ----------
+const where = () => { const w = S.worth; return `${w.act ? `act ${w.act}` : 'endgame'}${w.known && w.place ? `, ${w.place}` : ''}`; };
+const want = (p, btnEl) => h('div', { class: 'card want' + (p.off ? ' off' : '') }, art(p.art, p.name), h('div', { class: 'grow' }, h('b', {}, p.name), h('small', {}, p.why)), btnEl);
+const bossCard = (b, here) => h('div', { class: 'card boss' }, h('h3', {}, here ? `${b.name} is in this zone` : b.name), b.reward ? h('p', {}, 'First kill drops ', h('span', { class: 'gain' }, b.reward), '.') : here && !b.uniques.length && h('p', {}, 'No permanent bonus that we know of. Bosses drop better gear than normal monsters, so check the rares.'),
+  b.uniques.length > 0 && h('div', { class: 'uni' }, b.uniques.map((u) => h('span', { class: 'u' }, art(u.art), u.name))));
+let known = null; // every item name in the game, with whether we have its picture
+por.call('names').then((l) => { known = new Map(l); $('#allitems').append(...l.map(([x]) => h('option', { value: x }))); if (S) render(); });
+function nowBlock() {
+  const w = S.worth, note = h('div', { class: 'note bad' }), add = h('input', { class: 'grow', placeholder: 'Add any item, like Orb of Annulment', 'aria-label': 'Add an item', list: 'allitems' });
+  const put = () => { const v = add.value.trim(), hit = known && [...known.keys()].find((x) => x.toLowerCase() === v.toLowerCase()); if (!v) return; if (!hit) { note.textContent = `There's no item called ${v}. Pick one from the list.`; return; } add.blur(); set({ customBases: [...new Set([...S.customBases, hit])] }); };
+  add.onkeydown = (e) => { if (e.key === 'Enter') put(); };
+  return [h('h2', {}, `What matters now, ${where()}`), h('p', { class: 'lead' }, `Picked for area level ${w.area}, your build and what you're wearing. It changes as you level and move through the acts. ${w.known ? '' : "The game log hasn't told us your zone yet, so this goes by your level."}`),
+    w.bosses.map((b) => bossCard(b, true)),
+    h('div', { class: 'now' }, w.picks.map((p) => want(p, h('button', { class: 'icon', title: p.off ? 'Alert me again' : 'Stop alerting me', 'aria-label': `${p.off ? 'Alert me about' : 'Stop alerting me about'} ${p.name}`, onclick: () => set({ muted: p.off ? S.muted.filter((x) => x !== p.name) : [...S.muted, p.name] }) }, icon(p.off ? 'plus' : 'x'))))),
+    sec('Your own list'), h('p', { class: 'lead', style: 'margin-bottom:10px' }, 'These always alert, whatever your level.'),
+    S.customBases.length > 0 && h('div', { class: 'now', style: 'margin-bottom:12px' }, S.customBases.map((x) => want({ name: x, art: known?.get(x) ? x : null, why: 'On your list' }, h('button', { class: 'icon', 'aria-label': `Remove ${x}`, onclick: () => set({ customBases: S.customBases.filter((y) => y !== x) }) }, icon('trash-2'))))),
+    h('div', { class: 'row' }, add, btn('Add item', put)), note,
+    w.endgame.length > 0 && [sec('Endgame bosses and what only they drop'), w.endgame.map((b) => bossCard(b))]];
 }
 function renderGear() {
   $('#gear').replaceChildren(wrap(h('div', { class: 'row' }, h('p', { class: 'lead grow', style: 'margin:0' }, 'Sell warnings compare against these pieces. Save them again when you change gear.'), btn('Save my worn gear', () => por.call('gearScan'), 'main')),
@@ -132,16 +148,19 @@ const buildRows = () => { const p = S.profile, up = (x) => set({ profile: x });
 const keyField = () => { const input = h('input', { type: 'password', class: 'grow', placeholder: S.hasKey ? 'A key is saved' : 'sk-ant-…', 'aria-label': 'Claude API key', autocomplete: 'off' }), note = h('div', { class: 'note' });
   const saveKey = async (v) => { const r = await por.call('setKey', v); note.className = 'note ' + (r.error ? 'bad' : 'good'); note.textContent = r.error || (v ? 'Key saved.' : 'Key removed.'); input.value = ''; };
   return field('Claude API key', 'From platform.claude.com. Questions are billed to your own account. The key never leaves this PC except to ask Claude.', h('div', { class: 'row', style: 'width:100%' }, input, btn('Save key', () => input.value.trim() && saveKey(input.value)), S.hasKey && h('button', { class: 'link', onclick: () => saveKey('') }, 'Remove')), note); };
+const voicePicker = () => { const list = speechSynthesis.getVoices(); return h('div', { class: 'row' }, options(Object.fromEntries([['', 'Match my language'], ...list.map((v) => [v.name, `${v.name} (${v.lang})`])]), S.voice, (v) => set({ voice: v }), 'Voice'),
+  btn('Test voice', () => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Exalted Orb on the ground. Pick it up.'); const v = list.find((x) => x.name === S.voice); if (v) { u.voice = v; u.lang = v.lang; } speechSynthesis.speak(u); })); };
+speechSynthesis.onvoiceschanged = () => S && render();
 const alertRows = () => { const note = h('div', { class: 'note' }), src = h('select', { 'aria-label': 'Your current filter', onchange: (e) => set({ filterSource: e.target.value }) }, h('option', { value: '' }, 'None, use the game default'));
   por.call('filters').then(({ list }) => list.forEach((f) => src.append(h('option', { value: f, selected: f === S.filterSource }, f.replace(/\.filter$/i, '')))));
-  return [h('div', { class: 'card list' }, Object.entries(S.tiers).map(([id, t]) => h('div', { class: 'tier' }, h('div', { class: 'label', style: `background:rgb(${t.rgb})` }, { jackpot: 'Divine Orb', unique: 'Any unique', currency: 'Chaos Orb', custom: 'Your pick' }[id]),
-    h('div', {}, h('h3', {}, t.label), id === 'custom' ? h('input', { style: 'width:100%;margin-top:6px', value: S.customBases.join(', '), placeholder: 'Exact base names, separated by commas', 'aria-label': 'Items on your list', onchange: (e) => set({ customBases: e.target.value.split(',').map((x) => x.trim()).filter(Boolean) }) }) : h('p', {}, id === 'unique' ? 'Every unique item, whatever the base.' : t.bases.join(', '))),
+  return [h('div', { class: 'card list' }, Object.entries(S.tiers).map(([id, t]) => h('div', { class: 'tier' }, h('div', { class: 'label', style: `background:rgb(${t.rgb})` }, { jackpot: 'Divine Orb', unique: 'Any unique', currency: 'Chaos Orb', custom: 'Your list', level: 'Exalted Orb' }[id]),
+    h('div', {}, h('h3', {}, t.label), h('p', {}, { unique: 'Every unique item, whatever the base.', custom: S.customBases.join(', ') || 'Nothing on your list yet.', level: 'Gear, gems, flasks and currency that matter for your level and act.' }[id] || t.bases.join(', '))),
     toggle(S.alerts[id], (v) => set({ alerts: { [id]: v } }), t.label)))),
-  h('div', { class: 'card list', style: 'margin-top:16px' }, field('Build on your filter', 'Your own file is never changed.', src), field('Loot filter', 'Save again after you change anything above.', h('div', { class: 'row' }, btn('Show a test alert', () => por.call('testAlert')), btn('Save loot filter', async () => { const r = await por.call('writeFilter'); note.className = 'note ' + (r.error ? 'bad' : 'good'); note.textContent = r.error || `Saved. In game, open Options, find Item Filter and pick ${r.name}.`; }, 'main')), note))]; };
-const renderAlerts = () => $('#alerts').replaceChildren(wrap(h('p', { class: 'lead' }, "The game doesn't tell other apps what dropped. A loot filter paints these items in the colours below, and the overlay watches your screen for them."), alertRows(),
+  h('div', { class: 'card list', style: 'margin-top:16px' }, field('Build on your filter', 'Your own file is never changed.', src), field('Loot filter', "Covers every act, so levelling needs no reload. After you change gear, reload it in the game's options.", h('div', { class: 'row' }, btn('Show a test alert', () => por.call('testAlert')), btn('Save loot filter', async () => { const r = await por.call('writeFilter'); note.className = 'note ' + (r.error ? 'bad' : 'good'); note.textContent = r.error || `Saved. In game, open Options, find Item Filter and pick ${r.name}.`; }, 'main')), note))]; };
+const renderAlerts = () => $('#alerts').replaceChildren(wrap(nowBlock(), sec('How alerts look'), h('p', { class: 'lead' }, "The game doesn't tell other apps what dropped. A loot filter paints these items in the colours below, and the overlay watches your screen for them."), alertRows(),
   h('div', { class: 'card list', style: 'margin-top:16px' }, field('Watch my screen', 'Looks for those colours twice a second. Nothing is saved or sent.', toggle(S.alerts.scan, (v) => set({ alerts: { scan: v } }), 'Watch my screen')), field('Alert sound', null, toggle(S.alerts.sound, (v) => set({ alerts: { sound: v } }), 'Alert sound')))));
 const renderSettings = () => $('#settings').replaceChildren(wrap(h('h2', { class: 'sec', style: 'margin-top:0' }, 'Buttons'), keyRows(), sec('Your build'), buildRows(), sec('Advisor'), h('div', { class: 'card list' }, keyField(), field('AI model', null, options(S.models, S.model, (v) => set({ model: v }), 'AI model')),
-  field('Language you speak', 'Speech becomes text on your PC. The first use downloads about 80 MB.', options(Object.fromEntries(LANGS.map((l) => [l, l[0].toUpperCase() + l.slice(1)])), S.voiceLang, (v) => set({ voiceLang: v }), 'Language you speak')), field('Read answers aloud', 'Only for questions you ask by voice.', toggle(S.speak, (v) => set({ speak: v }), 'Read answers aloud'))),
+  field('Language you speak', 'Speech becomes text on your PC. The first use downloads about 80 MB.', options(Object.fromEntries(LANGS.map((l) => [l, l[0].toUpperCase() + l.slice(1)])), S.voiceLang, (v) => set({ voiceLang: v }), 'Language you speak')), field('Speak answers', 'When you ask by voice, the advisor talks back.', toggle(S.speak, (v) => set({ speak: v }), 'Speak answers')), field('Voice', 'Uses the voices installed in Windows. Add more in Windows speech settings.', voicePicker())),
 sec('Game'), h('div', { class: 'card list' }, field('Game log', S.logFound ? 'Found. Zone and level come from here.' : "Not found. Sell warnings need it to know you're in town.", btn('Find Client.txt', () => por.call('pickLog')), S.logPath && h('div', { class: 'note', style: 'overflow-wrap:anywhere;text-align:right' }, S.logPath))),
 h('div', { class: 'row', style: 'margin-top:22px' }, h('span', { class: 'grow', style: 'color:var(--mute);font-size:13px' }, `Early access ${S.version}. Fan-made, not affiliated with Grinding Gear Games.`), btn('Quit the app', () => por.call('quit')))));
 

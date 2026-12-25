@@ -11,6 +11,8 @@ const { gameFocused, focusGame } = require('./lib/gamewindow');
 const advisor = require('./lib/advisor');
 const { parseBuild, resistsOf, defenceOf } = require('./lib/build');
 const { makeAccount } = require('./lib/account');
+const worth = require('./lib/worth');
+const { makeArt, artName, hasArt } = require('./lib/art');
 const pkg = require('../package.json');
 
 const ROOT = path.join(__dirname, '..');
@@ -28,13 +30,15 @@ const DEFAULTS = {
   gear: {},
   build: null,
   account: null, // { name, token (encrypted), rev }
-  alerts: { jackpot: true, unique: true, currency: true, custom: false, scan: true, sound: true },
+  alerts: { jackpot: true, unique: true, currency: true, level: true, custom: true, scan: true, sound: true },
   customBases: [],
+  muted: [], // suggestions the player turned off
+  filterSaved: false,
   filterSource: '',
   sellGuard: true,
   logPath: '',
   model: 'claude-opus-5-6', apiKey: '',
-  voiceLang: 'english', speak: false,
+  voiceLang: 'english', speak: true, voice: '',
 };
 const FILE = () => path.join(app.getPath('userData'), 'settings.json');
 let S;
@@ -48,7 +52,7 @@ function save() {
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
   fs.writeFileSync(FILE() + '.tmp', JSON.stringify(S, null, 2));
   fs.renameSync(FILE() + '.tmp', FILE());
-  queueSync();
+  queueSync(); queueFilter();
 }
 const seal = (t) => safeStorage.encryptString(t).toString('base64');
 const unseal = (t) => { if (!t) return ''; try { return safeStorage.decryptString(Buffer.from(t, 'base64')); } catch { return ''; } };
@@ -58,8 +62,14 @@ const readKey = () => unseal(S.apiKey);
 let panel, hud, tray;
 const live = { zone: null, compare: null, mode: null, first: null, captureKey: null, history: [], busy: false, hookError: '', update: { status: 'idle' }, sync: '', cloud: null };
 const send = (win, ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
+const pictured = (item) => item && { ...item, art: artName(item) };
+function worthNow() {
+  const n = worth.now({ profile: S.profile, gear: S.gear, zone: live.zone }), pic = (name) => ({ name, art: hasArt(name) ? name : null });
+  return { ...n, picks: n.picks.map((p) => ({ ...p, art: hasArt(p.art || p.name) ? p.art || p.name : null, off: S.muted.includes(p.name) })), bosses: n.bosses.map((b) => ({ ...b, uniques: b.uniques.map(pic) })),
+    endgame: n.act === 0 ? worth.endgameBosses().map((b) => ({ ...b, uniques: b.uniques.map(pic) })) : [] };
+}
 const publicState = () => ({
-  ...S, apiKey: undefined, hasKey: !!S.apiKey, account: S.account && { name: S.account.name }, accountsOn: !!ACCOUNT_URL, sync: live.sync, cloudChoice: !!live.cloud, update: live.update, zone: live.zone, compare: live.compare, mode: live.mode,
+  ...S, gear: Object.fromEntries(Object.entries(S.gear).map(([k, i]) => [k, pictured(i)])), worth: worthNow(), apiKey: undefined, hasKey: !!S.apiKey, account: S.account && { name: S.account.name }, accountsOn: !!ACCOUNT_URL, sync: live.sync, cloudChoice: !!live.cloud, update: live.update, zone: live.zone, compare: live.compare && { ...live.compare, a: pictured(live.compare.a), b: pictured(live.compare.b) }, mode: live.mode,
   hookError: live.hookError, models: advisor.MODELS, tiers: Object.fromEntries(Object.entries(TIERS).map(([k, t]) => [k, { label: t.label, rgb: t.rgb, bases: t.bases || [] }])),
   version: app.getVersion(), logFound: !!S.logPath && fs.existsSync(S.logPath),
 });
@@ -155,7 +165,8 @@ async function onCompareKey() {
   if (live.first.text === item.text) return send(hud, 'miss');
   const a = live.first;
   setMode(null);
-  send(hud, 'verdict', runCompare(a, item));
+  runCompare(a, item);
+  send(hud, 'verdict', publicState().compare);
 }
 function saveWorn(item) {
   if (!item.slot) return toast({ kind: 'info', title: "That isn't gear", detail: item.name });
@@ -166,7 +177,7 @@ function saveWorn(item) {
     live.lastRing = slot;
   }
   S.gear[slot] = item; save(); pushState();
-  toast({ kind: 'saved', title: 'Saved as worn', detail: item.name, rarity: item.rarity });
+  toast({ kind: 'saved', title: 'Saved as worn', detail: item.name, rarity: item.rarity, art: artName(item) });
 }
 
 // ---------- sell guard ----------
@@ -186,7 +197,7 @@ function ctrlDown() {
     const item = await copyHovered(true);
     if (!item) return;
     const warn = sellCheck(item, S.gear, S.profile);
-    if (warn && lastWarned !== item.text) toast({ kind: 'sell', title: warn.title, detail: warn.detail, level: warn.level, rarity: item.rarity });
+    if (warn && lastWarned !== item.text) toast({ kind: 'sell', title: warn.title, detail: warn.detail, level: warn.level, rarity: item.rarity, art: artName(item) });
     lastWarned = warn ? item.text : '';
   };
   guard = setInterval(tick, 45);
@@ -251,11 +262,20 @@ function startLog() {
   if (!S.logPath) { S.logPath = findLog(); if (S.logPath) save(); }
   if (!S.logPath) return;
   stopLog = watchLog(S.logPath, (e) => {
-    if (e.type === 'area') live.zone = { id: e.id, level: e.level, safe: e.safe };
+    if (e.type === 'area') { live.zone = { id: e.id, level: e.level, safe: e.safe }; announceBoss(); }
     // Party members' level-ups are logged too, so only accept a plausible next step.
     if (e.type === 'level' && (S.profile.level <= 1 || e.level === S.profile.level + 1)) { S.profile.level = e.level; save(); }
     pushState();
   });
+}
+
+// One heads-up per zone when its boss drops something permanent.
+const announced = new Set();
+function announceBoss() {
+  const boss = worth.now({ profile: S.profile, gear: S.gear, zone: live.zone }).bosses.find((b) => b.reward);
+  if (!boss || announced.has(live.zone.id) || !S.setupDone) return;
+  announced.add(live.zone.id);
+  toast({ kind: 'boss', title: `${boss.name} is here`, detail: `Drops ${boss.reward}. Skip this if you've already had it.`, sound: false });
 }
 
 // ---------- loot filter ----------
@@ -269,8 +289,17 @@ function writeFilter() {
   fs.mkdirSync(dir, { recursive: true });
   let base = '';
   if (S.filterSource && listFilters().includes(S.filterSource)) base = fs.readFileSync(path.join(dir, S.filterSource), 'utf8').replace(/^\uFEFF/, '');
-  fs.writeFileSync(path.join(dir, OUR_FILTER), mergeFilter(base, buildBlock(S.alerts, S.customBases)));
+  const file = path.join(dir, OUR_FILTER), text = mergeFilter(base, buildBlock(S.alerts, S.customBases, worth.stages({ profile: S.profile, gear: S.gear }, S.muted)));
+  let old = ''; try { old = fs.readFileSync(file, 'utf8'); } catch { /* first time */ }
+  if (old !== text) fs.writeFileSync(file, text);
   return { name: OUR_FILTER.replace('.filter', ''), dir };
+}
+
+// Once the player has saved the filter, keep it in step with their gear, level and choices.
+let filterTimer;
+function queueFilter() {
+  if (!S.filterSaved) return;
+  clearTimeout(filterTimer); filterTimer = setTimeout(() => { try { writeFilter(); } catch { /* the Save button reports problems */ } }, 1500);
 }
 
 // ---------- questions ----------
@@ -280,17 +309,17 @@ async function askAdvisor(question, spoken = false) {
   if (live.busy) return { error: 'Still answering the last question.' };
   const out = (d) => { send(panel, 'answer', d); if (spoken || !panel.isVisible()) send(hud, 'answer', d); };
   const apiKey = readKey();
-  if (!apiKey) { const d = { question, error: 'Add your Claude API key in Settings to ask questions. Comparing, sell warnings and loot alerts work without it.', done: true }; out(d); return d; }
+  if (!apiKey) { const d = { question, error: 'Add your Claude API key in Settings to ask questions. Comparing, sell warnings and loot alerts work without it.', done: true, speak: S.speak && spoken }; out(d); return d; }
   live.busy = true;
   out({ question, text: '', done: false });
   try {
     const text = await advisor.ask({ apiKey, model: S.model, question, history: live.history,
-      state: { profile: S.profile, zone: live.zone, gear: S.gear, lastCompare: live.compare, build: S.build }, onText: (t) => out({ question, text: t, done: false }) });
+      state: { profile: S.profile, zone: live.zone, gear: S.gear, lastCompare: live.compare, build: S.build, worth: worthNow() }, spoken, onText: (t) => out({ question, text: t, done: false, speak: S.speak && spoken }) });
     live.history.push({ role: 'user', content: question }, { role: 'assistant', content: text });
     const d = { question, text, done: true, speak: S.speak && spoken };
     out(d); return d;
   } catch (e) {
-    const d = { question, error: advisor.explainError(e), done: true };
+    const d = { question, error: advisor.explainError(e), done: true, speak: S.speak && spoken };
     out(d); return d;
   } finally { live.busy = false; }
 }
@@ -299,7 +328,7 @@ async function askAdvisor(question, spoken = false) {
 // The API key, file paths and loot filter choice stay on this PC.
 const ACCOUNT_URL = (!app.isPackaged && process.env.POR_ACCOUNT_URL) || pkg.accountServer || '';
 const account = makeAccount(ACCOUNT_URL);
-const SYNCED = ['profile', 'gear', 'build', 'keys', 'alerts', 'customBases', 'sellGuard', 'voiceLang', 'speak', 'model'];
+const SYNCED = ['profile', 'gear', 'build', 'keys', 'alerts', 'customBases', 'muted', 'sellGuard', 'voiceLang', 'speak', 'model'];
 const snapshot = () => Object.fromEntries(SYNCED.map((k) => [k, S[k]]));
 let syncTimer, lastSynced = '';
 function queueSync() {
@@ -369,7 +398,7 @@ function startUpdater() {
 }
 
 // ---------- requests from the windows ----------
-const EDITABLE = new Set(['setupDone', 'profile', 'alerts', 'customBases', 'filterSource', 'sellGuard', 'model', 'voiceLang', 'speak']);
+const EDITABLE = new Set(['setupDone', 'profile', 'alerts', 'customBases', 'muted', 'filterSource', 'sellGuard', 'model', 'voiceLang', 'speak', 'voice']);
 const handlers = {
   state: () => publicState(),
   set: (patch) => {
@@ -399,7 +428,7 @@ const handlers = {
   hide: () => hidePanel(),
   quit: () => { app.isQuitting = true; app.quit(); },
   filters: () => ({ list: listFilters(), dir: filterDir() }),
-  writeFilter: () => { try { return writeFilter(); } catch (e) { return { error: `Couldn't write the filter: ${e.message}` }; } },
+  writeFilter: () => { try { const r = writeFilter(); S.filterSaved = true; save(); return r; } catch (e) { return { error: `Couldn't write the filter: ${e.message}` }; } },
   importBuild: (code) => {
     try {
       const { gear, ...build } = parseBuild(code);
@@ -422,6 +451,7 @@ const handlers = {
     if (st === 'available') { live.update = { ...live.update, status: 'downloading', percent: 0 }; pushState(); return void updater.downloadUpdate().catch(() => {}); }
     await updater.checkForUpdates().catch(() => {});
   },
+  names: () => worth.DATA.names.map((n) => [n, hasArt(n)]),
   testAlert: () => toast({ kind: 'loot', tier: 'jackpot', title: TIERS.jackpot.label, detail: 'This is a test alert.' }),
   pickLog: async () => {
     const r = await dialog.showOpenDialog(panel, { title: 'Find Client.txt in the Path of Exile 2 logs folder', filters: [{ name: 'Game log', extensions: ['txt'] }], properties: ['openFile'] });
@@ -436,8 +466,10 @@ ipcMain.handle('call', (e, name, arg) => {
 
 app.whenReady().then(() => {
   load();
+  const picture = makeArt(path.join(app.getPath('userData'), 'art'), (u, o) => net.fetch(u, o));
   protocol.handle('app', (req) => {
     const rel = path.normalize(decodeURIComponent(new URL(req.url).pathname));
+    if (/^[\\/]art[\\/]/.test(rel)) return picture(rel.slice(5)).then((b) => (b ? new Response(b, { headers: { 'content-type': b[0] === 0x89 ? 'image/png' : 'image/webp', 'cache-control': 'max-age=604800' } }) : new Response('', { status: 404 })), () => new Response('', { status: 502 }));
     const file = path.join(ROOT, rel);
     if (!file.startsWith(ROOT + path.sep) || !/^[\\/](src|vendor|build)[\\/]/.test(rel)) return new Response('Not found', { status: 404 });
     return net.fetch(pathToFileURL(file).toString());
