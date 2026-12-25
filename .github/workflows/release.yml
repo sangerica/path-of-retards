@@ -4,13 +4,14 @@ on:
     branches: [main]
     tags: ['v*']
   pull_request:
+  workflow_dispatch: # the "Run workflow" button: builds main and publishes the version in package.json
 permissions:
   contents: read
 jobs:
   windows:
     runs-on: windows-latest
     permissions:
-      contents: write # only used to publish the release on a tag
+      contents: write # only used to publish a release
     steps:
       - uses: actions/checkout@v7
         with:
@@ -23,12 +24,13 @@ jobs:
       - run: npm test
       - run: npm run dist
       - name: Publish early-access release
-        if: startsWith(github.ref, 'refs/tags/v0.')
+        if: startsWith(github.ref, 'refs/tags/v0.') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
         run: |
           # The in-app updater reads latest.yml, so the tag and package.json must agree.
-          test "$TAG" = "v$(node -p "require('./package.json').version")"
-          gh release create "$TAG" dist/PathOfRetards-*.exe dist/PathOfRetards-*.exe.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --prerelease --title "Early access $TAG" --notes-file docs/release-notes.md
+          TAG="v$(node -p "require('./package.json').version")"
+          [[ "$TAG" == v0.* ]]
+          [[ "$GITHUB_REF_TYPE" != tag || "$GITHUB_REF_NAME" == "$TAG" ]]
+          gh release create "$TAG" dist/PathOfRetards-*.exe dist/PathOfRetards-*.exe.blockmap dist/latest.yml --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "Early access $TAG" --notes-file docs/release-notes.md
