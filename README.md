@@ -17,7 +17,6 @@ An AI advisor that sits over Path of Exile 2. Ask it questions out loud, compare
 | **Loot alerts** | A sound and a pop-up when a jackpot currency, a unique or anything on your own list drops. |
 | **What matters now** | Shows what's worth picking up for your level, act, build and gear, tells you when a boss drops a permanent bonus, and lets you turn picks off or add your own. |
 | **Build import** | Paste a Path of Building 2 code to see its damage, defences, skills and gear, and to give the advisor the full picture. |
-| **Account** | Optional. Carries your build and settings to another PC. No email needed. |
 | **Updates** | The app checks for new versions and installs them when you say so. |
 
 You choose the three buttons the first time you open the app. Side mouse buttons work.
@@ -64,8 +63,7 @@ Third-party tools are always at your own risk. Grinding Gear Games decides what 
 
 - Speech is turned into text on your PC. The speech model (about 80 MB) is downloaded once from Hugging Face.
 - When you ask a question, the question, your build, level, zone, saved gear and last comparison go to Anthropic. Nothing else goes to them.
-- Without an account, your build and settings stay on your PC. With one, your build, gear, buttons, alert choices and advisor settings are saved on our Cloudflare server. Your API key, file paths and conversations are not. Deleting the account deletes the copy.
-- The server never receives your password, only a slow hash of it. There's no email on file, so keep your recovery code.
+- There's no account and no server of ours. Your build, gear and settings stay on your PC.
 - Item pictures are downloaded from a public export of the game files on GitHub, or from the game's own image server, the first time each one is shown. After that they're kept on your PC.
 - Answers are spoken with the voices installed in Windows.
 - The app asks GitHub for new versions when it starts and every four hours.
@@ -81,9 +79,7 @@ npm start
 npm run dist
 ```
 
-`npm run dist` makes the Windows installer. The full app test runs on Linux with `xvfb-run -s "-screen 0 1600x900x24" npm run test:app` and needs the server's packages (`npm install` in `server`), Playwright, openbox, picom, xdotool and ImageMagick.
-
-The account server is in [`server`](server/README.md).
+`npm run dist` makes the Windows installer. The full app test runs on Linux with `xvfb-run -s "-screen 0 1600x900x24" npm run test:app` and needs Playwright, openbox, picom, xdotool and ImageMagick.
 
 ---
 

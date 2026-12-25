@@ -15,14 +15,12 @@ const until = async (what, f, ms = 8000) => { for (const t = Date.now(); Date.no
   const wm = [spawn('openbox'), spawn('picom', ['--config', '/dev/null', '--backend', 'xrender'])]; await sleep(800);
   const browser = await chromium.launchPersistentContext(path.join(tmp, 'chrome'), { headless: false, viewport: null, args: ['--kiosk', '--window-size=1600,900', '--window-position=0,0', `--app=file://${path.join(__dirname, 'game.html')}`] });
   const game = browser.pages()[0]; await game.waitForFunction(() => window.items);
-  // stand-ins for the account server and the update feed
-  const srv = await (await import('../server/test/start.js')).start();
+  // stand-in for the update feed
   const feed = require('http').createServer((q, r) => { r.end(q.url.includes('latest-linux.yml') ? 'version: 9.9.9\nfiles:\n  - url: a.AppImage\n    sha512: AAAA\n    size: 1\npath: a.AppImage\nsha512: AAAA\nreleaseDate: 2026-12-25T00:00:00.000Z\n' : ''); }).listen(18799);
-  const env = { ...process.env, POR_ACCOUNT_URL: srv.url, POR_UPDATE_URL: 'http://127.0.0.1:18799', NO_PROXY: '127.0.0.1,localhost', POR_USER_DATA: tmp, POR_FAKE_GAME: '1', POR_FILTER_DIR: filters, POR_TEST: '1' };
-  const app = await _electron.launch({ executablePath: path.join(root, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', '--enable-transparent-visuals', '--password-store=basic', root], env });
+  const env = { ...process.env, POR_UPDATE_URL: 'http://127.0.0.1:18799', NO_PROXY: '127.0.0.1,localhost', POR_USER_DATA: tmp, POR_FAKE_GAME: '1', POR_FILTER_DIR: filters, POR_TEST: '1' };
+  const app = await _electron.launch({ executablePath: path.join(root, 'node_modules/electron/dist/electron'), args: ['--no-sandbox', '--enable-transparent-visuals', root], env });
   app.process().stderr.on('data', (d) => /Error|error:/.test(d) && !/dbus|gpu|vaapi|gles|viz|ozone/i.test(d) && console.log('app:', String(d).trim()));
   const page = async (n) => { for (;;) { const w = app.windows().find((p) => p.url().includes(n)); if (w) return w; await sleep(100); } };
-  await app.evaluate(({ safeStorage }) => safeStorage.setUsePlainTextEncryption?.(true));
   const panel = await page('panel.html'), hud = await page('hud.html');
   for (const [n, p] of Object.entries({ panel, hud })) { p.on('console', (m) => m.type() === 'error' && console.log(n, 'console:', m.text())); p.on('pageerror', (e) => { console.log(n, 'ERROR', e.stack); process.exitCode = 1; }); }
   const main = (f, a) => app.evaluate((_e, [src, arg]) => new Function('por', 'arg', `return (${src})(por,arg)`)(global.__por, arg), [f.toString(), a]);
@@ -83,21 +81,12 @@ const until = async (what, f, ms = 8000) => { for (const t = Date.now(); Date.no
     for (const [text, done] of [['Pick up the bow. It has', false], ['Pick up the bow. It has **20.5%** more damage.', false], ['Pick up the bow. It has **20.5%** more damage. Go', true]]) await main((p, d) => p.send(p.hud, 'answer', { question: 'q', speak: true, ...d }), { text, done });
     await until('answers are spoken a sentence at a time', async () => (await hud.evaluate(() => said.join('|'))) === 'Pick up the bow.|It has 20.5% more damage.|Go'); await main((p) => p.send(p.hud, 'answer', { question: 'typed', text: 'Silent.', done: true })); assert.equal(await hud.evaluate(() => said.length), 3);
 
-    // updates and account
+    // updates
     await until('an update is offered', async () => /Update to 9\.9\.9/.test(await panel.locator('.upd').textContent()));
-    await panel.locator('.me').click({ force: true }); await panel.locator('#account').getByRole('button', { name: 'Create an account' }).click();
-    await panel.locator('#account input').nth(0).fill('Zed'); await panel.locator('#account input').nth(1).fill('correct horse battery'); await panel.locator('#account form button').click();
-    await until('sign up shows a recovery code', () => panel.locator('.code').isVisible()); await panel.getByRole('button', { name: "I've saved it" }).click();
-    await until('build is synced to the account', () => /Raven Visor/.test(srv.rows('SELECT data FROM users')[0]?.data || ''));
-    assert.ok(!JSON.stringify(srv.rows('SELECT * FROM users')).includes('correct horse')); assert.ok(!fs.readFileSync(path.join(tmp, 'settings.json'), 'utf8').includes('correct horse')); console.log('ok   password is stored nowhere');
-    await panel.locator('#account').getByRole('button', { name: 'Sign out' }).click(); await main((p) => p.handlers.set({ customBases: ['Local only'] }));
-    await panel.locator('#account input').nth(0).fill('zed'); await panel.locator('#account input').nth(1).fill('correct horse battery'); await panel.locator('#account form button').click();
-    await until('signing in with a different local build asks which to keep', async () => /Which build do you want to keep/.test(await panel.locator('#account').textContent()));
-    await panel.getByRole('button', { name: 'Use the one in my account' }).click(); await until('the account copy replaces the local one', () => main((p) => p.S.customBases.length === 0 && !p.live.cloud));
 
     // questions
     await main((p) => p.handlers.ask('hello')); await until('asking without a key explains what to do', async () => /Add your Claude API key/.test(await panel.locator('#log').textContent()));
     console.log(process.exitCode ? 'FAILED' : 'ALL PASSED');
   } catch (e) { console.error('FAIL', e.message, await game.evaluate(() => ({ over, copies, focus: document.hasFocus(), keys: window.keys })), x('getwindowfocus', 'getwindowname')); await screenShot('fail'); process.exitCode = 1; }
-  await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}); await browser.close(); srv.stop(); feed.close(); wm.forEach((p) => p.kill()); process.exit();
+  await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}); await browser.close(); feed.close(); wm.forEach((p) => p.kill()); process.exit();
 })();

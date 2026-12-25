@@ -1,13 +1,13 @@
 const $ = (s) => document.querySelector(s);
 const NAV = [['home', 'Home', 'house'], ['gear', 'Items', 'shirt'], ['compare', 'Compare', 'scale'], ['ask', 'Advisor', 'sparkles'], null, ['alerts', 'Loot alerts', 'bell'], ['import', 'Import build', 'file-input'], ['settings', 'Settings', 'settings']];
-const TITLES = { gear: 'Items', compare: 'Compare', ask: 'Advisor', alerts: 'Loot alerts', import: 'Import build', settings: 'Settings', account: 'Account' };
+const TITLES = { gear: 'Items', compare: 'Compare', ask: 'Advisor', alerts: 'Loot alerts', import: 'Import build', settings: 'Settings' };
 const KEYS = { overlay: ['Open overlay', 'Shows and hides this window.'], talk: ['Talk', 'Hold it, ask your question, let go.'], compare: ['Compare cursor', 'Press it over one item, then over another.'] };
 const SLOTS = { weapon: 'Weapon', offhand: 'Off hand', helmet: 'Helmet', body: 'Body armour', gloves: 'Gloves', boots: 'Boots', belt: 'Belt', amulet: 'Amulet', ring1: 'Left ring', ring2: 'Right ring' };
 const DOLL = { weapon: '1/1/5/3', helmet: '1/4/3/6', offhand: '1/7/5/9', ring1: '4/3/5/4', body: '3/4/7/6', amulet: '3/6/4/7', ring2: '4/6/5/7', gloves: '5/1/8/4', belt: '7/4/8/6', boots: '5/6/8/9' };
 const DAMAGE = { attackPhys: 'Physical attacks', attackEle: 'Elemental attacks', spell: 'Spells', minion: 'Minions' };
 const DEFENCE = { armour: 'Armour', evasion: 'Evasion', es: 'Energy shield', hybrid: 'Evasion and energy shield' };
 const LANGS = ['english', 'romanian', 'german', 'french', 'spanish', 'portuguese', 'italian', 'polish', 'russian', 'turkish', 'korean', 'japanese', 'chinese'];
-let S, tab = 'home', step = 0, waiting = null, bindNote = null, signMode = 'login', recovery = null;
+let S, tab = 'home', step = 0, waiting = null, bindNote = null;
 const set = (patch) => por.call('set', patch);
 const options = (map, value, onchange, label) => h('select', { onchange: (e) => onchange(e.target.value), 'aria-label': label }, Object.entries(map).map(([v, t]) => h('option', { value: v, selected: v === value }, t)));
 const toggle = (on, onchange, label) => h('input', { type: 'checkbox', class: 'sw', checked: on, onchange: (e) => onchange(e.target.checked), 'aria-label': label });
@@ -32,11 +32,11 @@ const UPDATE = { idle: ['Check for updates'], off: ['Development copy'], checkin
   available: (u) => [`Update to ${u.version}`, 'hot'], downloading: (u) => [`Downloading ${u.percent}%`, 'hot'], ready: () => ['Restart to update', 'hot'] };
 function renderSide() {
   const u = S.update, d = UPDATE[u.status], [text, cls = ''] = typeof d === 'function' ? d(u) : d;
-  const a = S.account;
+  const b = S.build, who = b?.ascendancy || b?.className;
   $('#side').replaceChildren(h('div', { class: 'brand' }, 'Path of Retards', h('small', {}, `v${S.version}`)),
     ...NAV.map((x) => (x ? h('button', { class: 'nav', 'aria-selected': String(tab === x[0]), onclick: () => go(x[0]) }, icon(x[2]), x[1]) : h('div', { class: 'gap' }))), h('div', { class: 'push' }),
     h('button', { class: `upd ${cls}`, disabled: ['off', 'checking', 'downloading'].includes(u.status), onclick: () => por.call('update') }, icon(['available', 'downloading', 'ready'].includes(u.status) ? 'download' : u.status === 'latest' ? 'check' : 'refresh-cw'), text, u.status === 'downloading' && h('i', { style: `width:${u.percent}%` })),
-    h('button', { class: 'me', onclick: () => go('account') }, h('div', { class: 'av' }, a ? a.name[0].toUpperCase() : icon('circle-user')), h('div', {}, h('b', {}, a ? a.name : 'Sign in'), h('small', {}, a ? S.sync || 'Signed in' : 'Sync your build'))));
+    h('button', { class: 'me', onclick: () => go('import') }, h('div', { class: 'av' }, who ? who[0] : icon('file-input')), h('div', {}, h('b', {}, b ? 'Imported build' : 'No build yet'), h('small', {}, b ? `Level ${S.profile.level} ${who || ''}` : 'Import one to start'))));
 }
 function gaps() { // resistances that are known and under the cap
   return Object.entries(S.profile.resists).filter(([k, v]) => v != null && v < 75 && k !== 'chaos').map(([k, v]) => `${k} ${v}%`);
@@ -164,24 +164,6 @@ const renderSettings = () => $('#settings').replaceChildren(wrap(h('h2', { class
 sec('Game'), h('div', { class: 'card list' }, field('Game log', S.logFound ? 'Found. Zone and level come from here.' : "Not found. Sell warnings need it to know you're in town.", btn('Find Client.txt', () => por.call('pickLog')), S.logPath && h('div', { class: 'note', style: 'overflow-wrap:anywhere;text-align:right' }, S.logPath))),
 h('div', { class: 'row', style: 'margin-top:22px' }, h('span', { class: 'grow', style: 'color:var(--mute);font-size:13px' }, `Early access ${S.version}. Fan-made, not affiliated with Grinding Gear Games.`), btn('Quit the app', () => por.call('quit')))));
 
-function renderAccount() {
-  const el = $('#account'), out = (...k) => el.replaceChildren(h('div', { class: 'card signin' }, k));
-  if (recovery) return out(h('h2', {}, 'Save your recovery code'), h('p', { class: 'lead', style: 'margin:0' }, "This is the only way back in if you forget your password. We don't have your email, and we can't show this again."), h('div', { class: 'code' }, recovery), btn("I've saved it", () => { recovery = null; renderAccount(); }, 'main'));
-  if (S.cloudChoice) return out(h('h2', {}, 'Which build do you want to keep?'), h('p', { class: 'lead' }, 'Your account and this PC have different builds and settings. The other copy is replaced.'), h('div', { style: 'display:grid;gap:10px' }, btn('Use the one in my account', () => por.call('keepCopy', 'cloud'), 'main'), btn('Keep the one on this PC', () => por.call('keepCopy', 'local'))));
-  if (S.account) { const note = h('div', { class: 'note bad' }); let sure = false;
-    return out(h('h2', {}, S.account.name), h('p', { class: 'lead' }, S.sync || 'Signed in'), h('p', { class: 'lead' }, 'Your build, gear, buttons and alert settings follow you to any PC. Your Claude API key stays here.'), h('div', { style: 'display:grid;gap:10px' }, btn('Sign out', () => por.call('signOut'), '', 'log-out'),
-      h('button', { class: 'btn red', onclick: async (e) => { if (!sure) { sure = true; e.target.textContent = 'Press again to delete for good'; return; } const r = await por.call('deleteAccount'); if (r.error) note.textContent = r.error; } }, 'Delete account')), note); }
-  const T = { login: ['Sign in', 'Pick up your build on any PC.', 'Sign in'], register: ['Create an account', 'No email needed. Everything also works without an account.', 'Create account'], recover: ['Set a new password', 'Use the recovery code you saved when you signed up.', 'Set new password'] }[signMode];
-  const i = (type, label, auto) => h('input', { type, required: true, autocomplete: auto, 'aria-label': label });
-  const name = i('text', 'Name', 'username'), pass = i('password', 'Password', signMode === 'login' ? 'current-password' : 'new-password'), rec = i('text', 'Recovery code', 'off'), note = h('div', { class: 'note bad' }), submit = h('button', { class: 'btn main', disabled: !S.accountsOn }, T[2]);
-  const to = (m) => () => { signMode = m; renderAccount(); };
-  out(h('h2', {}, T[0]), h('p', { class: 'lead', style: 'margin:0' }, T[1]), h('form', { onsubmit: async (e) => { e.preventDefault(); note.textContent = ''; submit.disabled = true; submit.textContent = 'One moment';
-    const r = await por.call(signMode, { name: name.value, password: pass.value, recovery: rec.value }); if (r.error) { note.textContent = r.error; submit.disabled = false; submit.textContent = T[2]; } else { recovery = r.recovery || null; signMode = 'login'; renderAccount(); } } },
-  h('div', { class: 'pair' }, h('label', {}, 'Name', name), signMode === 'recover' && h('label', {}, 'Recovery code', rec), h('label', {}, signMode === 'recover' ? 'New password' : 'Password', pass)), submit, note),
-  !S.accountsOn && h('div', { class: 'note' }, "Accounts aren't switched on in this build yet."),
-  h('div', { class: 'foot' }, signMode === 'login' ? [h('button', { class: 'link', onclick: to('register') }, 'Create an account'), h('button', { class: 'link', onclick: to('recover') }, 'Forgot password')] : h('button', { class: 'link', onclick: to('login') }, 'Back to sign in')));
-}
-
 // ---------- first run ----------
 const STEPS = [['Buttons', 'Choose your buttons', "You'll use these three while you play.", keyRows], ['Build', 'What are you playing?', 'Import a build, or set the basics by hand. This decides which stats count when items are compared.', () => [importBox(), h('div', { style: 'height:16px' }), buildRows()]],
   ['Loot alerts', 'What should we shout about?', 'The overlay warns you when one of these drops.', alertRows], ['Advisor', 'Connect the advisor', 'Questions go to Claude. You can skip this: comparing, sell warnings and loot alerts work without it.', () => h('div', { class: 'card list' }, keyField())]];
@@ -199,7 +181,7 @@ function render(force) {
   renderSide(); renderTop(); renderRail();
   if (typing && !force) return;
   const at = Object.fromEntries([...document.querySelectorAll('section')].map((s) => [s.id, s.scrollTop])), st = $('#setup .scroll')?.scrollTop || 0;
-  renderSetup(); renderHome(); renderCompare(); renderGear(); renderAlerts(); renderImport(); renderSettings(); if (tab !== 'account' || !typing) renderAccount();
+  renderSetup(); renderHome(); renderCompare(); renderGear(); renderAlerts(); renderImport(); renderSettings();
   for (const s of document.querySelectorAll('section')) s.scrollTop = at[s.id];
   if ($('#setup .scroll') && !force) $('#setup .scroll').scrollTop = st;
   $('#talkhint').textContent = S.keys.talk ? `Hold ${S.keys.talk.label} to ask out loud, in game or here` : 'Choose a talk button in Settings';
@@ -223,7 +205,7 @@ $('form.askbar').onsubmit = (e) => { e.preventDefault(); const q = $('#q').value
 $('#forget').onclick = () => { por.call('forget'); current = null; starters(); };
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !waiting && S.setupDone) por.call('hide'); });
 
-por.on('state', (s) => { const was = S; S = s; render(); if (was.setupDone !== s.setupDone) go(tab); if (!was.cloudChoice && s.cloudChoice) go('account'); });
+por.on('state', (s) => { const was = S; S = s; render(); if (was.setupDone !== s.setupDone) go(tab); });
 por.on('tab', (t) => S && go(t));
 por.on('answer', onAnswer);
 por.on('bound', (b) => { waiting = null; bindNote = b.clash ? `${b.label} is already used for ${KEYS[b.clash][0].toLowerCase()}. Choose another.` : null; render(true); });

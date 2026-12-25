@@ -10,7 +10,6 @@ const { buildBlock, mergeFilter, TIERS } = require('./lib/loot');
 const { gameFocused, focusGame } = require('./lib/gamewindow');
 const advisor = require('./lib/advisor');
 const { parseBuild, resistsOf, defenceOf } = require('./lib/build');
-const { makeAccount } = require('./lib/account');
 const worth = require('./lib/worth');
 const { makeArt, artName, hasArt } = require('./lib/art');
 const pkg = require('../package.json');
@@ -29,7 +28,6 @@ const DEFAULTS = {
   profile: structuredClone(DEFAULT_PROFILE),
   gear: {},
   build: null,
-  account: null, // { name, token (encrypted), rev }
   alerts: { jackpot: true, unique: true, currency: true, level: true, custom: true, scan: true, sound: true },
   customBases: [],
   muted: [], // suggestions the player turned off
@@ -52,7 +50,7 @@ function save() {
   fs.mkdirSync(app.getPath('userData'), { recursive: true });
   fs.writeFileSync(FILE() + '.tmp', JSON.stringify(S, null, 2));
   fs.renameSync(FILE() + '.tmp', FILE());
-  queueSync(); queueFilter();
+  queueFilter();
 }
 const seal = (t) => safeStorage.encryptString(t).toString('base64');
 const unseal = (t) => { if (!t) return ''; try { return safeStorage.decryptString(Buffer.from(t, 'base64')); } catch { return ''; } };
@@ -60,7 +58,7 @@ const readKey = () => unseal(S.apiKey);
 
 // ---------- windows ----------
 let panel, hud, tray;
-const live = { zone: null, compare: null, mode: null, first: null, captureKey: null, history: [], busy: false, hookError: '', update: { status: 'idle' }, sync: '', cloud: null };
+const live = { zone: null, compare: null, mode: null, first: null, captureKey: null, history: [], busy: false, hookError: '', update: { status: 'idle' } };
 const send = (win, ch, data) => { if (win && !win.isDestroyed()) win.webContents.send(ch, data); };
 const pictured = (item) => item && { ...item, art: artName(item) };
 function worthNow() {
@@ -69,7 +67,7 @@ function worthNow() {
     endgame: n.act === 0 ? worth.endgameBosses().map((b) => ({ ...b, uniques: b.uniques.map(pic) })) : [] };
 }
 const publicState = () => ({
-  ...S, gear: Object.fromEntries(Object.entries(S.gear).map(([k, i]) => [k, pictured(i)])), worth: worthNow(), apiKey: undefined, hasKey: !!S.apiKey, account: S.account && { name: S.account.name }, accountsOn: !!ACCOUNT_URL, sync: live.sync, cloudChoice: !!live.cloud, update: live.update, zone: live.zone, compare: live.compare && { ...live.compare, a: pictured(live.compare.a), b: pictured(live.compare.b) }, mode: live.mode,
+  ...S, gear: Object.fromEntries(Object.entries(S.gear).map(([k, i]) => [k, pictured(i)])), worth: worthNow(), apiKey: undefined, hasKey: !!S.apiKey, update: live.update, zone: live.zone, compare: live.compare && { ...live.compare, a: pictured(live.compare.a), b: pictured(live.compare.b) }, mode: live.mode,
   hookError: live.hookError, models: advisor.MODELS, tiers: Object.fromEntries(Object.entries(TIERS).map(([k, t]) => [k, { label: t.label, rgb: t.rgb, bases: t.bases || [] }])),
   version: app.getVersion(), logFound: !!S.logPath && fs.existsSync(S.logPath),
 });
@@ -324,59 +322,6 @@ async function askAdvisor(question, spoken = false) {
   } finally { live.busy = false; }
 }
 
-// ---------- account and sync ----------
-// The API key, file paths and loot filter choice stay on this PC.
-const ACCOUNT_URL = (!app.isPackaged && process.env.POR_ACCOUNT_URL) || pkg.accountServer || '';
-const account = makeAccount(ACCOUNT_URL);
-const SYNCED = ['profile', 'gear', 'build', 'keys', 'alerts', 'customBases', 'muted', 'sellGuard', 'voiceLang', 'speak', 'model'];
-const snapshot = () => Object.fromEntries(SYNCED.map((k) => [k, S[k]]));
-let syncTimer, lastSynced = '';
-function queueSync() {
-  if (!S.account || live.cloud || JSON.stringify(snapshot()) === lastSynced) return;
-  clearTimeout(syncTimer); syncTimer = setTimeout(pushSync, 2500);
-}
-function applyCloud({ data, rev }) {
-  for (const k of SYNCED) if (data[k] !== undefined) S[k] = ['profile', 'keys', 'alerts'].includes(k) ? { ...DEFAULTS[k], ...data[k] } : data[k];
-  S.account.rev = rev; lastSynced = JSON.stringify(snapshot()); live.sync = 'Synced'; save(); pushState();
-}
-function syncFailed(e) {
-  if (e.status === 401) { S.account = null; live.sync = 'Signed out. Sign in again to sync.'; save(); } else live.sync = e.message;
-  pushState();
-}
-async function pushSync() {
-  if (!S.account || live.cloud) return;
-  const data = snapshot(), text = JSON.stringify(data);
-  try {
-    const { rev } = await account.push(unseal(S.account.token), S.account.rev, data);
-    if (S.account) { S.account.rev = rev; lastSynced = text; live.sync = 'Synced'; save(); pushState(); }
-  } catch (e) {
-    if (e.status !== 409) return syncFailed(e);
-    try { live.cloud = await account.pull(unseal(S.account.token)); pushState(); } catch (e2) { syncFailed(e2); } // changed on another PC: ask which to keep
-  }
-}
-async function startSync() {
-  if (!S.account) return;
-  try {
-    const cloud = await account.pull(unseal(S.account.token));
-    if (cloud.rev === S.account.rev) return void queueSync();
-    if (cloud.data) applyCloud(cloud); else { S.account.rev = cloud.rev; await pushSync(); }
-  } catch (e) { syncFailed(e); }
-}
-async function signIn(kind, { name = '', password = '', recovery = '' }) {
-  if (!safeStorage.isEncryptionAvailable()) return { error: "Windows can't protect your sign-in on this account, so it wasn't saved." };
-  try {
-    const r = await account[kind](String(name), String(password), String(recovery));
-    S.account = { name: r.name, token: seal(r.token), rev: 0 }; lastSynced = '';
-    const cloud = kind === 'register' ? { rev: 0, data: null } : await account.pull(r.token);
-    S.account.rev = cloud.rev;
-    if (!cloud.data) { save(); await pushSync(); }
-    else if (S.build || Object.keys(S.gear).length) live.cloud = cloud;
-    else applyCloud(cloud);
-    save(); pushState();
-    return { ok: true, recovery: r.recovery };
-  } catch (e) { return { error: e.message }; }
-}
-
 // ---------- updates ----------
 let updater;
 function startUpdater() {
@@ -440,10 +385,6 @@ const handlers = {
     } catch (e) { return { error: e.message }; }
   },
   clearBuild: () => { S.build = null; save(); pushState(); },
-  register: (a) => signIn('register', a), login: (a) => signIn('login', a), recover: (a) => signIn('recover', a),
-  signOut: async () => { const t = unseal(S.account?.token); S.account = null; live.cloud = null; live.sync = ''; save(); pushState(); await account.logout(t).catch(() => {}); },
-  deleteAccount: async () => { try { await account.remove(unseal(S.account?.token)); S.account = null; live.cloud = null; live.sync = ''; save(); pushState(); return { ok: true }; } catch (e) { return { error: e.message }; } },
-  keepCopy: async (which) => { const c = live.cloud; if (!c) return; live.cloud = null; if (which === 'cloud') applyCloud(c); else { S.account.rev = c.rev; lastSynced = ''; await pushSync(); } },
   update: async () => {
     const st = live.update.status;
     if (!updater || st === 'checking' || st === 'downloading') return;
@@ -487,7 +428,6 @@ app.whenReady().then(() => {
   try { startHook(); } catch (e) { live.hookError = `Hotkeys are off: ${e.message}`; }
   startLog();
   startUpdater();
-  startSync();
   // First run opens the setup; later runs wait quietly in the tray.
   panel.webContents.once('did-finish-load', () => { if (!S.setupDone || process.env.POR_SHOW) showPanel(); });
 });

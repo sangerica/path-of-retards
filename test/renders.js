@@ -21,7 +21,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await main((por, [a, b]) => { por.runCompare(por.parseItem(a), por.parseItem(b)); }, D.duel);
   for (const [q, text] of D.chat) await main((por, d) => por.send(por.panel, 'answer', d), { question: q, text, done: true });
   await main((por) => { por.live.update = { status: 'available', version: '0.1.1' }; por.pushState(); });
-  for (const t of ['home', 'gear', 'compare', 'ask', 'alerts', 'import', 'settings', 'account']) { await panel.evaluate((x) => go(x), t); await shot(panel, t); }
+  for (const t of ['home', 'gear', 'compare', 'ask', 'alerts', 'import', 'settings']) { await panel.evaluate((x) => go(x), t); await shot(panel, t); }
   await main((por) => { por.live.zone = { id: 'G3_7', level: 40, safe: false }; por.S.profile.level = 39; por.handlers.set({ customBases: ['Orb of Annulment'] }); }); await panel.evaluate(() => go('alerts')); await shot(panel, 'alerts-act3');
   await main((por) => { por.live.zone = null; por.S.profile.level = 67; por.handlers.set({ setupDone: false, customBases: [] }); }); await shot(panel, 'setup');
   await main((por) => { por.handlers.set({ setupDone: true }); });

@@ -11,7 +11,6 @@ First early-access build. Expect rough edges.
 - Spoken answers when you ask by voice
 - Path of Building 2 import
 - Updates from inside the app
-- Optional accounts that sync your build, once the account server is online
 
 **Before you start**
 - Windows 10 or 11, English game client, Windowed Fullscreen
