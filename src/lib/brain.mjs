@@ -1,15 +1,19 @@
 // The AI itself, in a process of its own: if it runs out of memory or crashes, the overlay stays up.
 // Messages in: {do:'load', file}, {do:'ask', id, system, history, prompt, maxTokens}, {do:'stop'}. Out: {ready}, {id, text}, {id, done}, {error}.
+import os from 'os';
 import { getLlama, LlamaChatSession, resolveChatWrapper } from 'node-llama-cpp';
 const port = process.parentPort, say = (m) => (port ? port.postMessage(m) : process.send(m));
 let llama, model, context, session, stop, loading;
 const GB = 1024 ** 3;
+// The game comes first: two cores stay free, and Windows serves the game before this. Sharing every core made both crawl.
+try { os.setPriority(os.constants.priority.PRIORITY_BELOW_NORMAL); } catch { /* not allowed here */ }
+if (!port) process.on('disconnect', () => process.exit());
 
 async function load(file) {
   // Leave the game its share: the model may only use graphics memory that is free right now, minus a gap.
   llama ||= await getLlama({ gpu: 'auto', build: 'never', logLevel: 'error', vramPadding: (total) => Math.min(1.5 * GB, total * 0.15) });
   model = await llama.loadModel({ modelPath: file, useMmap: true });
-  context = await model.createContext({ contextSize: { min: 4096, max: 8192 } });
+  context = await model.createContext({ contextSize: { min: 4096, max: 8192 }, threads: Math.max(2, llama.cpuMathCores - 2) });
   // Answers are wanted mid-fight, so the model answers straight away instead of thinking out loud first.
   const chatWrapper = resolveChatWrapper(model, { customWrapperSettings: { qwen: { thoughts: 'discourage' } } });
   session = new LlamaChatSession({ contextSequence: context.getSequence(), chatWrapper });

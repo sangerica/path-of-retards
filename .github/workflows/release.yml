@@ -28,7 +28,7 @@ jobs:
         run: |
           $env:POR_USER_DATA = "$env:RUNNER_TEMP\por"
           $p = Start-Process "dist\win-unpacked\Path of Retards.exe" -ArgumentList "--check-advisor=$env:RUNNER_TEMP\check.json" -PassThru
-          if (-not $p.WaitForExit(900000)) { $p.Kill(); throw "The check took too long" }
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Get-Content "$env:RUNNER_TEMP\check.json"; throw "The check took too long" }
           Get-Content "$env:RUNNER_TEMP\check.json"
           if (-not (Get-Content "$env:RUNNER_TEMP\check.json" | ConvertFrom-Json).ok) { throw "The advisor check failed" }
       - name: Publish early-access release

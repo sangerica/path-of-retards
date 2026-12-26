@@ -415,13 +415,15 @@ ipcMain.handle('call', (e, name, arg) => {
 // `--check-advisor=result.json`: downloads the model, asks one question and writes down what happened. The release build runs this on Windows.
 const CHECK = process.argv.find((a) => a.startsWith('--check-advisor='))?.split('=')[1];
 async function checkAdvisor() {
-  const r = { ok: false }, t = Date.now(), lap = () => Math.round((Date.now() - t) / 1000);
+  const r = { ok: false }, t = Date.now(), note = (k, v) => { r[k] = v; r.seconds = Math.round((Date.now() - t) / 1000); fs.writeFileSync(CHECK, JSON.stringify(r, null, 1)); };
+  const end = (ok) => { note('ok', ok); ai?.unload(); app.exit(ok ? 0 : 1); }; setTimeout(() => { note('error', 'Took too long'); end(false); }, 9 * 60_000);
   try {
-    startAi(); await ai.download('fast'); r.downloaded = lap(); const st = ai.state('fast'); if (st.status !== 'ready') throw new Error(st.error || st.status);
-    r.engine = await ai.warm('fast'); r.loaded = lap();
-    r.answer = await advisor.ask({ brain: ai.brain('fast'), question: 'How does deflect work?', state: { profile: DEFAULT_PROFILE, gear: {}, worth: worthNow() } }); r.answered = lap(); r.ok = /40\s?%/.test(r.answer);
-  } catch (e) { r.error = e.message; }
-  fs.writeFileSync(CHECK, JSON.stringify(r, null, 1)); ai?.unload(); app.exit(r.ok ? 0 : 1);
+    note('step', 'download'); startAi(); const tick = setInterval(() => note('percent', ai.state('fast').percent), 5000); await ai.download('fast'); clearInterval(tick);
+    const st = ai.state('fast'); if (st.status !== 'ready') throw new Error(st.error || st.status);
+    note('downloaded', r.seconds); note('step', 'load'); note('engine', await ai.warm('fast')); note('loaded', r.seconds); note('step', 'ask');
+    note('answer', await advisor.ask({ brain: ai.brain('fast'), question: 'How does deflect work?', state: { profile: DEFAULT_PROFILE, gear: {}, worth: worthNow() }, onText: (x) => note('partial', x) })); note('answered', r.seconds);
+    end(/40\s?%/.test(r.answer));
+  } catch (e) { note('error', e.stack); end(false); }
 }
 
 app.whenReady().then(() => {
