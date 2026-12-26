@@ -1,6 +1,6 @@
 'use strict';
 // Turns a question into something a small model answers well: the character, what the app worked out, and the right pages of the reference book.
-const { search, find, words, book, foreign, OLD } = require('./knowledge'), { findings, rolls, bossHere } = require('./findings');
+const { search, find, words, book, foreign, OLD } = require('./knowledge'), { findings, rolls, bossHere, gems } = require('./findings');
 
 const SYSTEM = `You are the advisor inside a Path of Exile 2 overlay. The player is in the game right now.
 Rules:
@@ -62,13 +62,17 @@ function pages(question, state, last = '', budget = 5200) {
 }
 
 function compose(question, state, history = [], spoken = false) {
-  const last = history.filter((m) => m.role === 'user').at(-1)?.content || '', ref = pages(question, state, last), me = ABOUT_ME.test(question), named = search(question, { limit: 1 })[0]?.score > 25;
-  const old = question.match(OLD)?.[0], boss = bossHere(question, state.worth), top = [...rolls(question), ...boss], facts = top.length ? top : me || !named ? findings(state) : [], loot = /\b(pick\w*|loot\w*|drops?|farm\w*|grab|look for|zone|here|boss)\b/i.test(question) && state.worth;
-  if (boss.length && !named) ref.length = 0;
+  const last = history.filter((m) => m.role === 'user').at(-1)?.content || '', ref = pages(question, state, last), hit = search(question, { limit: 1 })[0], named = hit?.score > 25;
+  // "Where do I get X?" is about X, not about the player.
+  const me = ABOUT_ME.test(question) && !(named && /^\W*(where|what does|what is|how does|how (do|can) (i|you) (get|find|farm))\b/i.test(question));
+  const mine = state.build?.skills.find((x) => x.name === hit?.name) || (!named && state.build?.skills.find((x) => x.main)), link = /\b(supports?|links?)\b/i.test(question) && mine ? gems(mine, find(mine.name, ['Skill gem', 'Spirit gem'])) : '';
+  const old = question.match(OLD)?.[0], boss = bossHere(question, state.worth), roll = rolls(question), top = [...roll, ...boss, ...(link ? [link] : [])], facts = top.length ? top : me || !named ? findings(state) : [], loot = /\b(pick\w*|loot\w*|drops?|farm\w*|grab|look for|zone|here|boss)\b/i.test(question) && state.worth;
+  if ((boss.length || roll.length) && !named) ref.length = 0; // the fact below says it all, and look-alikes only confuse
+  if (link) ref.forEach((r, i) => { ref[i] = r.replace(/ ?Supports the game recommends: [^.]+\./, ''); });
   return [ref.length && `REFERENCE (general game data, not what the player has)\n${ref.join('\n')}`,
-    me || !named || loot ? `CHARACTER (what the player has)\n${gameState(state, ABOUT_GEAR.test(question), COMPARED.test(question))}` : `CHARACTER\nLevel ${state.profile.level} ${state.build?.ascendancy || state.build?.className || ''}. The question isn't about this character.`,
+    !roll.length && (me || !named || loot) ? `CHARACTER (what the player has)\n${gameState(state, ABOUT_GEAR.test(question), COMPARED.test(question))}` : `CHARACTER\nLevel ${state.profile.level} ${state.build?.ascendancy || state.build?.className || ''}. The question isn't about this character.`,
     loot && `WORTH PICKING UP HERE\n${state.worth.picks.filter((p) => !p.off).slice(0, 10).map((p) => `${p.name} (${p.why})`).join('; ')}`,
-    facts.length && `WORKED OUT (most urgent first, so number 1 is what to fix first)\n${facts.map((f, i) => `${i + 1}. ${f}`).join('\n')}`,
+    facts.length && `${top.length ? "WORKED OUT (this is the correct answer to the question, so say it first)" : 'WORKED OUT (most urgent first, so number 1 is what to fix first)'}\n${facts.map((f, i) => `${i + 1}. ${f}`).join('\n')}`,
     old && `NOTE\n"${old}" is from Path of Exile 1. It doesn't exist in Path of Exile 2, so say that first and don't explain how to use it.`,
     `QUESTION\n${question}${spoken ? `\n(${SPOKEN.trim()})` : ''}`].filter(Boolean).join('\n\n');
 }
@@ -88,7 +92,7 @@ function vet(text, source) {
 const TRANSLATE = 'Translate the Path of Exile 2 question into English. Reply with the name of its language, a colon, and the English question. Example: "Was macht Schock?" becomes "German: What does shock do?"';
 async function ask({ brain, question: asked, state, history = [], onText = () => {}, spoken = false }) {
   // The reference book is in English, so a question in another language is translated first and answered in its own.
-  const said = foreign(asked) && (await brain.ask({ system: TRANSLATE, history: [], prompt: asked, maxTokens: 70 })), [, language, english] = (said || '').match(/^\W*(\p{L}+)\W*:\s*(.+?)["”]?$/su) || [];
+  const said = foreign(asked) && (await brain.ask({ system: TRANSLATE + (state.language ? ` The player's own language is probably ${state.language}.` : ''), history: [], prompt: asked, maxTokens: 70 })), [, language, english] = (said || '').match(/^\W*(\p{L}+)\W*:\s*(.+?)["”]?$/su) || [];
   const question = english || asked;
   const prompt = compose(question, state, history, spoken) + (language ? `\n\nThe player asked it in ${language}: ${asked}\nWrite your answer in ${language}. Keep game names in English.` : ''), past = history.slice(-6), source = [prompt, ...past.map((m) => m.content)].join('\n');
   // Shown a sentence at a time, once each one is checked.

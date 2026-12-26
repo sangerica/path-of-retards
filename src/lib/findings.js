@@ -4,6 +4,12 @@ const { find } = require('./knowledge');
 const NAMES = { PhysicalMaximumHitTaken: 'physical', FireMaximumHitTaken: 'fire', ColdMaximumHitTaken: 'cold', LightningMaximumHitTaken: 'lightning', ChaosMaximumHitTaken: 'chaos' };
 const list = (a) => (a.length < 2 ? a.join('') : `${a.slice(0, -1).join(', ')} and ${a.at(-1)}`);
 
+// Which supports to add: as many as there are free sockets, in the order the game itself recommends them.
+function gems(skill, doc) {
+  const family = (x) => x.replace(/ (I|II|III|IV|V)$/, ''), have = new Set(skill.supports.map(family)), free = 5 - skill.supports.length; if (free < 1) return '';
+  const rec = ((doc?.text.match(/Supports the game recommends: ([^.]+)/) || [])[1] || '').split(', ').filter((x) => x && !have.has(family(x))).filter((x, i, all) => all.findIndex((y) => family(y) === family(x)) === i);
+  return `${skill.name} has ${skill.supports.length} of up to 5 supports${skill.supports.length ? ` (${skill.supports.join(', ')})` : ''}.${rec.length ? ` Add these first, from the game's own recommendations: ${rec.slice(0, free).join(', ')}.${rec.length > free ? ` Alternatives: ${rec.slice(free, free + 3).join(', ')}.` : ''}` : ''}`;
+}
 function findings({ profile, build, worth, lastCompare }) {
   const out = [], add = (rank, text) => out.push([rank, text]), r = profile.resists || {}, end = worth ? worth.act === 0 : profile.level >= 65;
   const low = ['fire', 'cold', 'lightning'].filter((k) => r[k] !== '' && r[k] != null && r[k] < 75).sort((a, b) => r[a] - r[b]);
@@ -23,8 +29,7 @@ function findings({ profile, build, worth, lastCompare }) {
     for (const a of ['Str', 'Dex', 'Int']) if (s[`Req${a}`] > s[a]) add(95, `${{ Str: 'strength', Dex: 'dexterity', Int: 'intelligence' }[a]} is ${Math.round(s[a])} but your gear and gems need ${Math.round(s[`Req${a}`])}.`);
     const main = build.skills.find((x) => x.main) || build.skills[0], doc = main && find(main.name, ['Skill gem', 'Spirit gem']);
     if (main) {
-      const rec = ((doc?.text.match(/Supports the game recommends: ([^.]+)/) || [])[1] || '').split(', ').filter(Boolean), family = (x) => x.replace(/ (I|II|III|IV|V)$/, ''), have = new Set(main.supports.map(family)), more = rec.filter((x) => !have.has(family(x)));
-      if (main.supports.length < 5) add(55, `${main.name} has ${main.supports.length} of up to 5 supports${main.supports.length ? ` (${main.supports.join(', ')})` : ''}.${more.length ? ` Not used yet, from the game's own recommendations: ${more.slice(0, 6).join(', ')}.` : ''}`);
+      const g = gems(main, doc); if (g) add(55, g);
     }
   }
   const c = lastCompare?.result; if (c?.reasons) add(10, c.winner ? `last comparison: ${lastCompare[c.winner].name} beats ${lastCompare[c.winner === 'a' ? 'b' : 'a'].name} by ${c.margin}% for this build, with ${c.reasons.join(', ')}.` : 'last comparison: the two items are about equal for this build.');
@@ -40,4 +45,4 @@ function rolls(question) {
 }
 // The boss of the zone the player stands in, for "who's the boss here?"
 const bossHere = (question, worth) => (/\bboss\w*\b/i.test(question) && /\b(here|this|next|the boss)\b/i.test(question) ? (worth?.bosses || []).map((b) => `The boss in ${worth.place || 'this zone'} is ${b.name}.${b.reward ? ` The first kill gives ${b.reward}.` : ''} ${b.uniques?.length ? `Unique items it can drop: ${b.uniques.map((u) => u.name || u).join(', ')}.` : 'It has no unique items of its own in the game data, so its other drops are the usual ones for the area.'}`) : []);
-module.exports = { bossHere, rolls, findings };
+module.exports = { gems, bossHere, rolls, findings };

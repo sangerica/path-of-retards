@@ -23,6 +23,10 @@ test('Path of Exile 1 leftovers in the game files are left out, and named as suc
   for (const n of ['Orb of Annulment', 'Orb of Chance', 'Fracturing Orb', "Architect's Orb", 'Flesh Catalyst', 'Chaos Orb', 'Greater Exalted Orb', 'Scroll of Wisdom', "Gemcutter's Prism", 'Simulacrum']) assert.ok(find(n), n);
   assert.match(advisor.compose('how do I use the orb of scouring', state), /NOTE\n"orb of scouring" is from Path of Exile 1/); assert.match(advisor.compose('What are chromatic orbs for?', state), /chromatic orbs" is from Path of Exile 1/);
 });
+test('supports are suggested for the free sockets only', () => {
+  const c = advisor.compose('What supports should I add to lighting arrow?', state); assert.match(c, /has 3 of up to 5 supports[^\n]*Add these first[^:]*: Chain I, Lightning Attunement\. Alternatives: Innervate, Volt, Electrocute\./); assert.ok(!c.includes('Supports the game recommends'));
+  assert.ok(!advisor.compose('Where do I get Skin of the Loyal?', state).includes('Worn'));
+});
 test('the boss of the current zone comes from the zone, not from a search', () => {
   const zone = { id: 'G3_7', level: 40 }, p = { ...profile, level: 39 }, c = advisor.compose('Who is the boss here and what does it drop?', { profile: p, gear: {}, zone, worth: worth.now({ profile: p, gear: {}, zone }) });
   assert.match(c, /The boss in The Azak Bog is Ignagduk, the Bog Witch\. The first kill gives \+30 spirit/); assert.ok(!c.includes('REFERENCE'));

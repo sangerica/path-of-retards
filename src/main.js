@@ -315,6 +315,8 @@ function queueFilter() {
 }
 
 // ---------- questions ----------
+// Helps with short questions that could be one of several languages.
+const playerLanguage = () => { const l = S.voiceLang !== 'english' ? S.voiceLang : new Intl.DisplayNames(['en'], { type: 'language' }).of(app.getLocale().split('-')[0] || 'en'); return /^english$/i.test(l) ? '' : l; };
 async function askAdvisor(question, spoken = false) {
   question = String(question || '').trim();
   if (!question) return { error: 'Type or say a question first.' };
@@ -324,7 +326,7 @@ async function askAdvisor(question, spoken = false) {
   out({ question, text: '', done: false });
   try {
     const text = await advisor.ask({ brain: ai.brain(aiPick()), question, history: live.history,
-      state: { profile: S.profile, zone: live.zone, gear: S.gear, lastCompare: live.compare, build: S.build, worth: worthNow() }, spoken, onText: (t) => out({ question, text: t, done: false, speak: S.speak && spoken }) });
+      state: { language: playerLanguage(), profile: S.profile, zone: live.zone, gear: S.gear, lastCompare: live.compare, build: S.build, worth: worthNow() }, spoken, onText: (t) => out({ question, text: t, done: false, speak: S.speak && spoken }) });
     live.history.push({ role: 'user', content: question }, { role: 'assistant', content: text });
     const d = { question, text, done: true, speak: S.speak && spoken };
     out(d); return d;
