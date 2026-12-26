@@ -21,11 +21,15 @@ test('works out what to fix, worst first', () => {
 test('Path of Exile 1 leftovers in the game files are left out, and named as such when asked about', () => {
   assert.deepEqual(book().docs.filter((d) => /^(Currency|Omen)$/.test(d.kind) && /Scouring|Fusing|Scarab|Fossil|Sextant|Tainted|Eldritch|Chromatic/.test(d.name)).map((d) => d.name), []);
   for (const n of ['Orb of Annulment', 'Orb of Chance', 'Fracturing Orb', "Architect's Orb", 'Flesh Catalyst', 'Chaos Orb', 'Greater Exalted Orb', 'Scroll of Wisdom', "Gemcutter's Prism", 'Simulacrum']) assert.ok(find(n), n);
-  assert.match(advisor.compose('how do I use the orb of scouring', state), /NOTE\n"orb of scouring" is from Path of Exile 1/);
+  assert.match(advisor.compose('how do I use the orb of scouring', state), /NOTE\n"orb of scouring" is from Path of Exile 1/); assert.match(advisor.compose('What are chromatic orbs for?', state), /chromatic orbs" is from Path of Exile 1/);
+});
+test('the boss of the current zone comes from the zone, not from a search', () => {
+  const zone = { id: 'G3_7', level: 40 }, p = { ...profile, level: 39 }, c = advisor.compose('Who is the boss here and what does it drop?', { profile: p, gear: {}, zone, worth: worth.now({ profile: p, gear: {}, zone }) });
+  assert.match(c, /The boss in The Azak Bog is Ignagduk, the Bog Witch\. The first kill gives \+30 spirit/); assert.ok(!c.includes('REFERENCE'));
 });
 test('a question in another language is looked up in English', async () => {
-  const seen = [], brain = { ask: async (m) => { seen.push(m); return seen.length === 1 ? 'What does deflect do?' : 'Deflect previne 40%.'; } };
-  assert.equal(await advisor.ask({ brain, question: 'Ce face deflect pentru armura mea?', state }), 'Deflect previne 40%.'); assert.match(seen[1].prompt, /\[Term\] Deflect[\s\S]*asked it as: Ce face/);
+  const seen = [], brain = { ask: async (m) => { seen.push(m); return seen.length === 1 ? 'Romanian: What does deflect do?' : 'Deflect previne 40%.'; } };
+  assert.equal(await advisor.ask({ brain, question: 'Ce face deflect pentru armura mea?', state }), 'Deflect previne 40%.'); assert.match(seen[1].prompt, /\[Term\] Deflect[\s\S]*asked it in Romanian: Ce face[\s\S]*answer in Romanian/);
   for (const q of ['who is the boss in azak bog', 'how do i kill count geonor faster', 'What should I pick up in this zone?']) assert.equal(foreign(q), false, q);
 });
 test('highest rolls are looked up, not guessed', () => {

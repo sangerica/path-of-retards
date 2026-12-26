@@ -38,4 +38,6 @@ function rolls(question) {
   return page.text.split(/; |(?:Prefixes|Suffixes): /).filter((m) => /\(item level \d+\)/.test(m)).filter((m) => { const w = m.replace(/\(item level.*/, '').toLowerCase().match(/[a-z]{3,}/g)?.filter((x) => !['maximum', 'increased', 'and', 'the', 'total', 'rating'].includes(x)) || []; return w.length && w.every((x) => q.includes(x)); })
     .slice(0, 2).map((m) => `The highest roll on ${slot.toLowerCase()} is ${m.replace(/\.\s*$/, '').replace(/\(item level (\d+)\)/, '(the item must be item level $1 or higher)')}.`);
 }
-module.exports = { rolls, findings };
+// The boss of the zone the player stands in, for "who's the boss here?"
+const bossHere = (question, worth) => (/\bboss\w*\b/i.test(question) && /\b(here|this|next|the boss)\b/i.test(question) ? (worth?.bosses || []).map((b) => `The boss in ${worth.place || 'this zone'} is ${b.name}.${b.reward ? ` The first kill gives ${b.reward}.` : ''} ${b.uniques?.length ? `Unique items it can drop: ${b.uniques.map((u) => u.name || u).join(', ')}.` : 'It has no unique items of its own in the game data, so its other drops are the usual ones for the area.'}`) : []);
+module.exports = { bossHere, rolls, findings };

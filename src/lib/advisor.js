@@ -1,6 +1,6 @@
 'use strict';
 // Turns a question into something a small model answers well: the character, what the app worked out, and the right pages of the reference book.
-const { search, find, words, book, foreign, OLD } = require('./knowledge'), { findings, rolls } = require('./findings');
+const { search, find, words, book, foreign, OLD } = require('./knowledge'), { findings, rolls, bossHere } = require('./findings');
 
 const SYSTEM = `You are the advisor inside a Path of Exile 2 overlay. The player is in the game right now.
 Rules:
@@ -62,7 +62,8 @@ function pages(question, state, last = '', budget = 5200) {
 
 function compose(question, state, history = [], spoken = false) {
   const last = history.filter((m) => m.role === 'user').at(-1)?.content || '', ref = pages(question, state, last), me = ABOUT_ME.test(question), named = search(question, { limit: 1 })[0]?.score > 25;
-  const old = question.match(OLD)?.[0], top = rolls(question), facts = top.length ? top : me || !named ? findings(state) : [], loot = /\b(pick\w*|loot\w*|drops?|farm\w*|grab|look for|zone|here|boss)\b/i.test(question) && state.worth;
+  const old = question.match(OLD)?.[0], boss = bossHere(question, state.worth), top = [...rolls(question), ...boss], facts = top.length ? top : me || !named ? findings(state) : [], loot = /\b(pick\w*|loot\w*|drops?|farm\w*|grab|look for|zone|here|boss)\b/i.test(question) && state.worth;
+  if (boss.length && !named) ref.length = 0;
   return [ref.length && `REFERENCE (general game data, not what the player has)\n${ref.join('\n')}`,
     me || !named || loot ? `CHARACTER (what the player has)\n${gameState(state, ABOUT_GEAR.test(question), COMPARED.test(question))}` : `CHARACTER\nLevel ${state.profile.level} ${state.build?.ascendancy || state.build?.className || ''}. The question isn't about this character.`,
     loot && `WORTH PICKING UP HERE\n${state.worth.picks.filter((p) => !p.off).slice(0, 10).map((p) => `${p.name} (${p.why})`).join('; ')}`,
@@ -83,11 +84,12 @@ function vet(text, source) {
     const w = run.split(/\s/); for (let a = 0; a < w.length; a++) for (let b = w.length; b > a + 1; b--) { const n = w.slice(a, b).join(' '); if (names.has(n)) return !low.includes(n.toLowerCase()); } return false; });
   return text.split(/(?<=[.!?])\s+(?=\S)/).filter(known).join(' ').trim();
 }
-const TRANSLATE = 'Translate the Path of Exile 2 question into English. Reply with the English question only.';
+const TRANSLATE = 'Translate the Path of Exile 2 question into English. Reply with the name of its language, a colon, and the English question. Example: "Was macht Schock?" becomes "German: What does shock do?"';
 async function ask({ brain, question: asked, state, history = [], onText = () => {}, spoken = false }) {
   // The reference book is in English, so a question in another language is translated first and answered in its own.
-  const other = foreign(asked), question = other ? (await brain.ask({ system: TRANSLATE, history: [], prompt: asked, maxTokens: 60 })) || asked : asked;
-  const prompt = compose(question, state, history, spoken) + (other ? `\n\nThe player asked it as: ${asked}\nAnswer in that language.` : ''), past = history.slice(-6), source = [prompt, ...past.map((m) => m.content)].join('\n');
+  const said = foreign(asked) && (await brain.ask({ system: TRANSLATE, history: [], prompt: asked, maxTokens: 70 })), [, language, english] = (said || '').match(/^\W*(\p{L}+)\W*:\s*(.+?)["”]?$/su) || [];
+  const question = english || asked;
+  const prompt = compose(question, state, history, spoken) + (language ? `\n\nThe player asked it in ${language}: ${asked}\nWrite your answer in ${language}. Keep game names in English.` : ''), past = history.slice(-6), source = [prompt, ...past.map((m) => m.content)].join('\n');
   // Shown a sentence at a time, once each one is checked.
   const raw = await brain.ask({ system: SYSTEM, history: past, prompt, maxTokens: spoken ? 160 : 380 }, (t) => { const done = t.match(/^[\s\S]*[.!?](?=\s)/)?.[0]; if (done) onText(vet(done, source)); });
   if (!raw) throw new Error('The advisor had no answer. Ask again.');
