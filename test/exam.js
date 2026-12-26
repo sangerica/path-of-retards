@@ -9,7 +9,7 @@ const END = make(67, null, { fire: 61, cold: 75, lightning: 68, chaos: 12 }), AC
 const Q = [
   ['What should I upgrade first?', END, [/fire/i, /gloves|bracers/i]], ['Which of the two bows I compared is better and why?', END, [/Dragon Wing/, /elemental|DPS|46/i], /Storm Thirst is better/i],
   ['What supports should I add to lighting arrow?', END, [/Chain|Attunement|Innervate|Volt|Electrocute|Conduction|Salvo/], /Greater Multiple|Added Lightning|Mirage Archer/i], ['How does deflect work?', END, [/40\s?%/, /accuracy|evasion|rating/i]],
-  ['What is the max movement speed I can get on boots?', END, [/35\s?%/], /[4-9]\d\s?%/], ['What item level do I need for that top movement speed?', END, [/82/], null, 'What is the max movement speed I can get on boots?|35% increased Movement Speed.'],
+  ['What is the max movement speed I can get on boots?', END, [/35\s?%/], /[5-9]\d\s?%/], ['What item level do I need for that top movement speed?', END, [/82/], null, 'What is the max movement speed I can get on boots?|35% increased Movement Speed.'],
   ['What am I weakest against?', END, [/chaos/i]], ['Do I need more cold resistance?', END, [/\bno\b|already|capped|don't/i]], ['What does the omen of whitling do?', END, [/lowest/i, /chaos orb/i]],
   ['Where do I get Skin of the Loyal?', END, [/Xesht/]], ['What does Chaos Inoculation do?', END, [/life/i, /\b1\b|one/i, /immun/i]], ['How much life can roll on a helmet?', END, [/1[4-9]\d|2\d\d/]],
   ['How much does shock increase damage?', END, [/20\s?%/], /[3-9]\d\s?%/], ['How long does freeze last on me?', END, [/\b2\b|two/i]], ['What does Wanderlust do?', END, [/20\s?%/, /slow/i]],

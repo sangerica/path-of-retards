@@ -30,4 +30,12 @@ function findings({ profile, build, worth, lastCompare }) {
   const c = lastCompare?.result; if (c?.reasons) add(10, c.winner ? `last comparison: ${lastCompare[c.winner].name} beats ${lastCompare[c.winner === 'a' ? 'b' : 'a'].name} by ${c.margin}% for this build, with ${c.reasons.join(', ')}.` : 'last comparison: the two items are about equal for this build.');
   return out.sort((a, b) => b[0] - a[0]).map(([, t]) => t[0].toUpperCase() + t.slice(1));
 }
-module.exports = { findings };
+// "What's the most X I can get on Y?" has one right answer in the tables, so it's looked up here.
+const SLOTS = [[/\bboots?\b|\bshoes\b/i, 'Boots'], [/\bgloves?\b/i, 'Gloves'], [/\bhelm(et)?s?\b/i, 'Helmets'], [/\b(body|chest)\b/i, 'Body armours'], [/\bshields?\b/i, 'Shields'], [/\bfoc(us|i)\b/i, 'Foci'], [/\brings?\b/i, 'Rings'], [/\bamulets?\b/i, 'Amulets'], [/\bbelts?\b/i, 'Belts'], [/\bquivers?\b/i, 'Quivers'], [/\bcrossbows?\b/i, 'Crossbows'], [/\bbows?\b/i, 'Bows'], [/\bspears?\b/i, 'Spears'], [/\bquarterstaff\b|\bquarterstaves\b/i, 'Quarterstaves'], [/\bwands?\b/i, 'Wands'], [/\bstaff\b|\bstaves\b/i, 'Staves'], [/\bsceptres?\b/i, 'Sceptres'], [/\btalismans?\b/i, 'Talismans']];
+function rolls(question) {
+  const slot = SLOTS.find(([r]) => r.test(question))?.[1], page = slot && find(`${slot} modifiers`); if (!page) return [];
+  const q = question.toLowerCase();
+  return page.text.split(/; |(?:Prefixes|Suffixes): /).filter((m) => /\(item level \d+\)/.test(m)).filter((m) => { const w = m.replace(/\(item level.*/, '').toLowerCase().match(/[a-z]{3,}/g)?.filter((x) => !['maximum', 'increased', 'and', 'the', 'total', 'rating'].includes(x)) || []; return w.length && w.every((x) => q.includes(x)); })
+    .slice(0, 2).map((m) => `The highest roll on ${slot.toLowerCase()} is ${m.replace(/\.\s*$/, '').replace(/\(item level (\d+)\)/, '(the item must be item level $1 or higher)')}.`);
+}
+module.exports = { rolls, findings };

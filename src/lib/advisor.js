@@ -1,6 +1,6 @@
 'use strict';
 // Turns a question into something a small model answers well: the character, what the app worked out, and the right pages of the reference book.
-const { search, find, words, book } = require('./knowledge'), { findings } = require('./findings');
+const { search, find, words, book } = require('./knowledge'), { findings, rolls } = require('./findings');
 
 const SYSTEM = `You are the advisor inside a Path of Exile 2 overlay. The player is in the game right now.
 Rules:
@@ -62,7 +62,7 @@ function pages(question, state, last = '', budget = 5200) {
 
 function compose(question, state, history = [], spoken = false) {
   const last = history.filter((m) => m.role === 'user').at(-1)?.content || '', ref = pages(question, state, last), me = ABOUT_ME.test(question), named = search(question, { limit: 1 })[0]?.score > 25;
-  const facts = me || !named ? findings(state) : [], loot = /\b(pick\w*|loot\w*|drops?|farm\w*|grab|look for|zone|here|boss)\b/i.test(question) && state.worth;
+  const top = rolls(question), facts = top.length ? top : me || !named ? findings(state) : [], loot = /\b(pick\w*|loot\w*|drops?|farm\w*|grab|look for|zone|here|boss)\b/i.test(question) && state.worth;
   return [ref.length && `REFERENCE (general game data, not what the player has)\n${ref.join('\n')}`,
     me || !named || loot ? `CHARACTER (what the player has)\n${gameState(state, ABOUT_GEAR.test(question), COMPARED.test(question))}` : `CHARACTER\nLevel ${state.profile.level} ${state.build?.ascendancy || state.build?.className || ''}. The question isn't about this character.`,
     loot && `WORTH PICKING UP HERE\n${state.worth.picks.filter((p) => !p.off).slice(0, 10).map((p) => `${p.name} (${p.why})`).join('; ')}`,
