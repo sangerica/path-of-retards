@@ -69,4 +69,12 @@ function search(question, { limit = 6 } = {}) {
 }
 
 const find = (name, kinds) => (book().names.get(words(name).map(stem).join(' ')) || []).find((d) => !kinds || kinds.includes(d.kind));
-module.exports = { search, find, book, words, stem };
+// Most words unknown to an English book means the question is in another language.
+function foreign(question) {
+  const { index } = book(), w = question.toLowerCase().match(/[\p{L}\p{M}'’]+/gu) || []; if (/[^\x00-\u024f’]/.test(question.replace(/[\p{P}\p{S}\s]/gu, ''))) return true;
+  const odd = w.filter((x) => { const y = stem(x.replace(/['’]/g, '')); return !STOP.has(y) && !STOP.has(x) && !index.has(y) && !SAME[x]; }).length;
+  return odd >= 2 && odd / w.length >= 0.4;
+}
+// Path of Exile 1 items. The PoE2 game files still carry many of them, marked as released, but they can't be found in PoE2.
+const OLD = /\b(orb of (scouring|alteration|regret|unmaking|fusing|binding|horizons|conflict|dominance)|(tainted )?chromatic orb|blessed orb|sacred orb|cartographer's (chisel|seal)|portal scroll|(harbinger|engineer|awakener|crusader|redeemer|hunter|warlord)'s (exalted )?orb|ancient orb|unshaping orb|tempering orb|tailoring orb|bestiary orb|enkindling orb|instilling orb|(rope|iron|steel|thaumaturgical|necromancy) net|[\w-]+ fossil|(alchemical|chaotic) resonator|\w+ sextant|surveyor's compass|blessing of (xoph|tul|esh|uul-netol|chayula)|(time-light|fragmentation|deregulation|electroshock|haemocombustion|specularity) scroll|facetor's lens|(prime|secondary) regrading lens|ritual vessel|divine vessel|(lesser|greater|grand|exceptional) eldritch \w+|eldritch (chaos|exalted) orb|eldritch orb of annulment|[\w'-]+ (\w+ )?breachstone|timeless \w+ emblem|\w+ \w+ scarab|(farric|saqawine|fenumal|craicic) lure|rogue's marker|tainted [\w' ]+|\w+ scouting report|oil extractor|divination cards?|mirage archer support|(greater|lesser) multiple projectiles)\b/i;
+module.exports = { OLD, foreign, search, find, book, words, stem };

@@ -23,14 +23,17 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run dist
-      - name: Ask the packaged app a real question
+      - name: Start the packaged app and ask it a real question
         shell: pwsh
         run: |
-          $env:POR_USER_DATA = "$env:RUNNER_TEMP\por"
-          $p = Start-Process "dist\win-unpacked\Path of Retards.exe" -ArgumentList "--check-advisor=$env:RUNNER_TEMP\check.json" -PassThru
-          if (-not $p.WaitForExit(600000)) { $p.Kill(); Get-Content "$env:RUNNER_TEMP\check.json"; throw "The check took too long" }
-          Get-Content "$env:RUNNER_TEMP\check.json"
-          if (-not (Get-Content "$env:RUNNER_TEMP\check.json" | ConvertFrom-Json).ok) { throw "The advisor check failed" }
+          $env:POR_USER_DATA = "$env:RUNNER_TEMP\por"; $out = "$env:RUNNER_TEMP\check.json"
+          $p = Start-Process "dist\win-unpacked\Path of Retards.exe" -ArgumentList "--check=$out","--enable-logging=stderr" -PassThru -RedirectStandardError err.txt -RedirectStandardOutput out.txt
+          for ($i = 0; $i -lt 60; $i++) { if ($p.WaitForExit(10000)) { break }; if ($i % 3 -eq 0) { if (Test-Path $out) { (Get-Content $out -Raw) -replace '\s+', ' ' } else { "nothing written yet; window: " + (Get-Process "Path of Retards" | ForEach-Object MainWindowTitle) }; if ($i -ge 3 -and -not (Test-Path $out)) { break } } }
+          if (-not $p.HasExited) { Stop-Process -Name "Path of Retards" -Force }
+          Get-Content err.txt, out.txt -Tail 30
+          if (-not (Test-Path $out)) { throw "The app never started" }
+          Get-Content $out
+          if (-not (Get-Content $out -Raw | ConvertFrom-Json).ok) { throw "The advisor check failed" }
       - name: Publish early-access release
         if: startsWith(github.ref, 'refs/tags/v0.') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
         shell: bash

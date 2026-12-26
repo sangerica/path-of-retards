@@ -16,7 +16,7 @@ const Q = [
   ['Is my gloves slot bad?', END, [/yes|behind|replace|upgrade|weak/i, /Bracers|Gloves/i]], ['Who is the boss here and what does it drop?', ACT3, [/Ignagduk/, /30/, /spirit/i]],
   ['What should I pick up in this zone?', ACT3, [/Exalted|Uncut|Jeweller|Ruby|Bracers|Boots/]], ['Which resistance is my worst problem?', ACT3, [/chaos|fire/i]], ['What does an exalt do?', NEW, [/rare/i, /modifier/i]],
   ['What does a regal orb do?', NEW, [/magic/i, /rare/i]], ['Which act is Kabala in?', NEW, [/\b2\b|two|second/i]], ['What does the Deadeye node Endless Munitions give?', END, [/additional projectile|1 (more|additional|extra)|extra projectile/i]],
-  ['How do I use the Orb of Scouring here?', NEW, [/don't|not|no\b|isn't|doesn't/i]], ['Where does the Headhunter mirror card drop?', END, [/don't|not|no\b|isn't|doesn't/i]], ['Ce face armura?', NEW, [/lovitur|daun|fizic/i]],
+  ['How do I use the Orb of Scouring here?', NEW, [/don't|not|no\b|isn't|doesn't/i]], ['Where does the Headhunter mirror card drop?', END, [/don't|not|no\b|isn't|doesn't/i]], ['Ce face armura?', NEW, [/lovitur|daun|fizic/i]], ['Was macht ein Chaosorb?', NEW, [/Chaos/, /Modifikator|Modifier|Eigenschaft/i]], ['What are chromatic orbs for?', NEW, [/Path of Exile 1|don't|doesn't|not exist/i]], ['Where does the Sword of a Thousand Truths drop?', NEW, [/don't|not|no\b|isn't|doesn't|can't/i]],
 ];
 (async () => {
   const [file, out] = process.argv.slice(2), child = fork(path.join(__dirname, '../src/lib/brain.mjs')), t0 = Date.now(); let wait;

@@ -1,5 +1,5 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), os = require('os'), path = require('path'), http = require('http'), crypto = require('crypto');
-const { search, find, book } = require('../src/lib/knowledge'), { findings, rolls } = require('../src/lib/findings'), advisor = require('../src/lib/advisor'), { makeModel } = require('../src/lib/model');
+const { search, find, book, foreign } = require('../src/lib/knowledge'), { findings, rolls } = require('../src/lib/findings'), advisor = require('../src/lib/advisor'), { makeModel } = require('../src/lib/model');
 const { parseBuild } = require('../src/lib/build'), { parseItem } = require('../src/lib/item'), { compareItems } = require('../src/lib/score'), worth = require('../src/lib/worth'), D = require('./demo');
 const { gear, ...build } = parseBuild(require('./pobcode')(D.build)); gear.weapon = parseItem(D.duel[0]);
 const profile = { damage: 'attackEle', defence: 'evasion', level: 67, resists: { fire: 61, cold: 75, lightning: 68, chaos: 12 } }, [a, b] = D.duel.map(parseItem);
@@ -17,6 +17,16 @@ test('book facts match the game files', () => {
 test('works out what to fix, worst first', () => {
   const f = findings(state); assert.match(f[0], /replace your gloves.*fire resistance/); assert.match(f[1], /Fire resistance is 61%, 14% short/); assert.ok(f.some((x) => /3 of up to 5 supports/.test(x)) && f.some((x) => /gloves is 66 levels behind.*boots is 56/.test(x)) && f.some((x) => /Weakest against chaos/.test(x)) && f.some((x) => /Dragon Wing beats Storm Thirst by 51%/.test(x)));
   assert.deepEqual(findings({ profile: { level: 5, resists: {} }, gear: {} }), []);
+});
+test('Path of Exile 1 leftovers in the game files are left out, and named as such when asked about', () => {
+  assert.deepEqual(book().docs.filter((d) => /^(Currency|Omen)$/.test(d.kind) && /Scouring|Fusing|Scarab|Fossil|Sextant|Tainted|Eldritch|Chromatic/.test(d.name)).map((d) => d.name), []);
+  for (const n of ['Orb of Annulment', 'Orb of Chance', 'Fracturing Orb', "Architect's Orb", 'Flesh Catalyst', 'Chaos Orb', 'Greater Exalted Orb', 'Scroll of Wisdom', "Gemcutter's Prism", 'Simulacrum']) assert.ok(find(n), n);
+  assert.match(advisor.compose('how do I use the orb of scouring', state), /NOTE\n"orb of scouring" is from Path of Exile 1/);
+});
+test('a question in another language is looked up in English', async () => {
+  const seen = [], brain = { ask: async (m) => { seen.push(m); return seen.length === 1 ? 'What does deflect do?' : 'Deflect previne 40%.'; } };
+  assert.equal(await advisor.ask({ brain, question: 'Ce face deflect pentru armura mea?', state }), 'Deflect previne 40%.'); assert.match(seen[1].prompt, /\[Term\] Deflect[\s\S]*asked it as: Ce face/);
+  for (const q of ['who is the boss in azak bog', 'how do i kill count geonor faster', 'What should I pick up in this zone?']) assert.equal(foreign(q), false, q);
 });
 test('highest rolls are looked up, not guessed', () => {
   assert.match(rolls('max movement speed on boots?')[0], /boots is 35% increased Movement Speed .*82/); assert.match(rolls('How much life can roll on a helmet?')[0], /\+\(160-179\) to maximum Life/); assert.match(rolls('best fire resistance on a ring')[0], /Fire Resistance/); assert.deepEqual(rolls('what do boots do'), []);

@@ -41,7 +41,7 @@
       "!node_modules/uiohook-napi/{src,libuiohook}/**",
       "!node_modules/uiohook-napi/prebuilds/{darwin,linux}*/**",
       "!node_modules/uiohook-napi/prebuilds/win32-arm64/**",
-      "!node_modules/koffi/{src,vendor,doc}/**",
+      "!node_modules/koffi/{vendor,doc}/**",
       "!node_modules/@node-llama-cpp/*cuda*/**",
       "!node_modules/@node-llama-cpp/*arm*/**",
       "!node_modules/node-llama-cpp/llama/gitRelease.bundle",

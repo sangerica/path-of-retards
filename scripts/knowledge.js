@@ -1,5 +1,6 @@
 // Rebuilds src/data/knowledge.json.gz, the reference book the advisor looks things up in: node scripts/knowledge.js
 // Sources: repoe-fork/poe2 (exported from the game files) and Path of Building 2. Set KB_CACHE to a folder to keep the downloads.
+const { OLD } = require('../src/lib/knowledge');
 const fs = require('fs'), path = require('path'), zlib = require('zlib');
 const RE = 'https://raw.githubusercontent.com/repoe-fork/poe2/master/data/', POB = 'https://raw.githubusercontent.com/PathOfBuildingCommunity/PathOfBuilding-PoE2/dev/src/', TREE = '1_0';
 const cache = process.env.KB_CACHE;
@@ -13,7 +14,7 @@ const { REWARDS } = require('../src/lib/worth');
   const UNIQ = ['amulet', 'belt', 'body', 'boots', 'bow', 'crossbow', 'dagger', 'flask', 'focus', 'gloves', 'helmet', 'jewel', 'mace', 'quiver', 'ring', 'sceptre', 'spear', 'staff', 'sword', 'talisman', 'wand'];
   const [words, bases, gems, skills, augments, tree, modLua, essLua, ...uniq] = await Promise.all([json('keywords'), json('base_items'), json('skill_gems'), json('skills'), json('augments'), get(`${POB}TreeData/${TREE}/tree.json`).then(JSON.parse), get(POB + 'Data/ModItem.lua'), get(POB + 'Data/Essence.lua'), ...UNIQ.map((f) => get(`${POB}Data/Uniques/${f}.lua`))]);
   const game = require('../src/data/game.json'), docs = [], seen = new Set();
-  const add = (kind, name, text) => { name = plain(name); text = plain(text); const k = kind + name; if (!name || !text || bad.test(name) || bad.test(text) || seen.has(k)) return; seen.add(k); docs.push([kind, name, text]); };
+  const add = (kind, name, text) => { name = plain(name); text = plain(text); const k = kind + name; if (!name || !text || /Coming Soon|Playtest|^Soul Crystal/.test(name) || bad.test(name) || bad.test(text) || seen.has(k)) return; seen.add(k); docs.push([kind, name, text]); };
 
   for (const w of Object.values(words)) add('Term', w.term, w.definition);
 
@@ -51,6 +52,7 @@ const { REWARDS } = require('../src/lib/worth');
   for (const b of Object.values(bases)) {
     if (b.release_state !== 'released' || !b.properties?.description || !/Currency|Omen|Uncut|MapFragment|Pinnacle|TowerAug|Socket/.test(b.item_class + b.inherits_from) || /Microtransaction|Hideout|Quest/.test(b.item_class + b.inherits_from)) continue;
     const how = plain(b.properties.directions || '').replace(/^(Right|Left) click.*?\.\s*/i, '').replace(/Shift click to unstack\.?/i, '');
+    if (OLD.test(b.name)) continue;
     add(/Omen/.test(b.item_class) ? 'Omen' : 'Currency', b.name, `${b.properties.description}. ${how} ${b.drop_level > 1 ? `Drops from area level ${b.drop_level}.` : ''}`);
   }
   for (const [id, a] of Object.entries(augments)) add('Rune or soul core', bases[id]?.name, `${Object.entries(a.categories).map(([k, c]) => `In ${k}: ${(c.stat_text || []).join('. ')}`).join('. ')}. ${a.required_level ? `Needs level ${a.required_level}.` : ''} ${a.limit ? `Limit ${a.limit}.` : ''}`);

@@ -13,7 +13,7 @@ async function load(file) {
   // Leave the game its share: the model may only use graphics memory that is free right now, minus a gap.
   llama ||= await getLlama({ gpu: 'auto', build: 'never', logLevel: 'error', vramPadding: (total) => Math.min(1.5 * GB, total * 0.15) });
   model = await llama.loadModel({ modelPath: file, useMmap: true });
-  context = await model.createContext({ contextSize: { min: 4096, max: 8192 }, threads: Math.max(2, llama.cpuMathCores - 2) });
+  context = await model.createContext({ contextSize: { min: 4096, max: 8192 }, threads: +process.env.POR_THREADS || Math.max(2, llama.cpuMathCores - 2) });
   // Answers are wanted mid-fight, so the model answers straight away instead of thinking out loud first.
   const chatWrapper = resolveChatWrapper(model, { customWrapperSettings: { qwen: { thoughts: 'discourage' } } });
   session = new LlamaChatSession({ contextSequence: context.getSequence(), chatWrapper });

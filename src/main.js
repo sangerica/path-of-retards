@@ -1,4 +1,7 @@
 'use strict';
+// `--check=result.json`: downloads the model, asks one question and writes down what happened. The release build runs this on Windows.
+const CHECK = process.argv.find((a) => a.startsWith('--check='))?.split('=')[1];
+if (CHECK) { const w = (step, e) => require('fs').writeFileSync(CHECK, JSON.stringify({ ok: false, step, error: e?.stack })); w('start'); for (const ev of ['uncaughtException', 'unhandledRejection']) process.on(ev, (e) => { w('start', e); process.exit(1); }); }
 const { app, BrowserWindow, ipcMain, screen, clipboard, protocol, net, session, desktopCapturer, Tray, Menu, nativeImage, utilityProcess, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
@@ -412,13 +415,14 @@ ipcMain.handle('call', (e, name, arg) => {
   return handlers[name](arg);
 });
 
-// `--check-advisor=result.json`: downloads the model, asks one question and writes down what happened. The release build runs this on Windows.
-const CHECK = process.argv.find((a) => a.startsWith('--check-advisor='))?.split('=')[1];
-async function checkAdvisor() {
+async function checkApp() {
   const r = { ok: false }, t = Date.now(), note = (k, v) => { r[k] = v; r.seconds = Math.round((Date.now() - t) / 1000); fs.writeFileSync(CHECK, JSON.stringify(r, null, 1)); };
   const end = (ok) => { note('ok', ok); ai?.unload(); app.exit(ok ? 0 : 1); }; setTimeout(() => { note('error', 'Took too long'); end(false); }, 9 * 60_000);
   try {
-    note('step', 'download'); startAi(); const tick = setInterval(() => note('percent', ai.state('fast').percent), 5000); await ai.download('fast'); clearInterval(tick);
+    note('step', 'windows'); await new Promise((ok) => setTimeout(ok, 8000)); note('game window check', gameFocused()); note('buttons', live.hookError || 'on'); note('tray', !!tray);
+    for (const [k, w] of [['panel', panel], ['hud', hud]]) note(k, await w.webContents.executeJavaScript('document.body.innerText.slice(0, 90)'));
+    if (!panel.isVisible() || !/Set up/.test(r.panel) || live.hookError) throw new Error('The app opened, but not properly');
+    note('step', 'download'); const tick = setInterval(() => note('percent', ai.state('fast').percent), 5000); await ai.download('fast'); clearInterval(tick);
     const st = ai.state('fast'); if (st.status !== 'ready') throw new Error(st.error || st.status);
     note('downloaded', r.seconds); note('step', 'load'); note('engine', await ai.warm('fast')); note('loaded', r.seconds); note('step', 'ask');
     note('answer', await advisor.ask({ brain: ai.brain('fast'), question: 'How does deflect work?', state: { profile: DEFAULT_PROFILE, gear: {}, worth: worthNow() }, onText: (x) => note('partial', x) })); note('answered', r.seconds);
@@ -428,7 +432,6 @@ async function checkAdvisor() {
 
 app.whenReady().then(() => {
   load();
-  if (CHECK) return void checkAdvisor();
   const picture = makeArt(path.join(app.getPath('userData'), 'art'), (u, o) => net.fetch(u, o));
   protocol.handle('app', (req) => {
     const rel = path.normalize(decodeURIComponent(new URL(req.url).pathname));
@@ -453,6 +456,7 @@ app.whenReady().then(() => {
   startUpdater();
   // First run opens the setup; later runs wait quietly in the tray.
   panel.webContents.once('did-finish-load', () => { if (!S.setupDone || process.env.POR_SHOW) showPanel(); });
+  if (CHECK) checkApp();
 });
 app.on('second-instance', () => showPanel());
 app.on('window-all-closed', () => {});
