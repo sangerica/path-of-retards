@@ -5,7 +5,7 @@ const { parseItem } = require('../src/lib/item');
 const { compareItems, sellCheck, scoreItem, DEFAULT_PROFILE } = require('../src/lib/score');
 const { parseLogLine, watchLog } = require('../src/lib/gamelog');
 const Loot = require('../src/lib/loot');
-const { ask, gameState } = require('../src/lib/advisor');
+const { gameState } = require('../src/lib/advisor');
 const S = require('./samples');
 
 test('parses a rare armour with advanced rolls, runes and local defences', () => {
@@ -87,22 +87,5 @@ test('a drop alerts once while it stays on screen', () => {
   assert.deepEqual(a({}, 9000), []); assert.deepEqual(a({ unique: 1 }, 20000), ['unique']);
 });
 
-const fakeClient = (steps, calls) => ({ beta: { messages: { stream(p) {
-  calls.push(structuredClone(p)); const s = steps.shift(); let cb;
-  return { on: (_, f) => { cb = f; }, finalMessage: async () => { if (s.error) throw s.error; if (s.text) cb(s.text); return { content: [], ...s }; } };
-} } } });
 const state = { profile: { ...DEFAULT_PROFILE, level: 40 }, gear: { body: parseItem(S.bodyGood) }, zone: { id: 'G1_town', level: 1 } };
-test('advisor sends game state and resumes a paused search', async () => {
-  const calls = [];
-  const client = fakeClient([{ stop_reason: 'pause_turn', container: { id: 'c1' } }, { stop_reason: 'end_turn', text: 'Cap fire first.' }], calls);
-  assert.equal(await ask({ client, model: 'm', question: 'what next?', state }), 'Cap fire first.');
-  assert.match(calls[0].messages[0].content, /Dread Shell[\s\S]*what next\?/); assert.equal(calls[1].container, 'c1');
-});
-test('advisor reports a refusal and retries when a site blocks the crawler', async () => {
-  await assert.rejects(ask({ client: fakeClient([{ stop_reason: 'refusal' }], []), model: 'm', question: 'q', state }), /declined/);
-  const { BadRequestError } = require('@anthropic-ai/sdk').default; const calls = [];
-  const error = new BadRequestError(400, { error: { message: 'allowed_domains: domain not accessible' } }, undefined, new Headers());
-  assert.equal(await ask({ client: fakeClient([{ error }, { stop_reason: 'end_turn', text: 'ok' }], calls), model: 'm', question: 'q', state }), 'ok');
-  assert.equal(calls[1].tools[0].allowed_domains, undefined);
-});
-test('game state leaves out what is unknown', () => assert.ok(!gameState({ profile: DEFAULT_PROFILE, gear: {} }).includes('Zone')));
+test('game state leaves out what is unknown', () => assert.ok(!gameState({ profile: DEFAULT_PROFILE, gear: {} }).includes('Now in')));

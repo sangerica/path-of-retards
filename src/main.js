@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, screen, clipboard, protocol, net, session, desktopCapturer, Tray, Menu, nativeImage, safeStorage, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, screen, clipboard, protocol, net, session, desktopCapturer, Tray, Menu, nativeImage, utilityProcess, shell, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -9,6 +9,7 @@ const { watchLog, findLog } = require('./lib/gamelog');
 const { buildBlock, mergeFilter, TIERS } = require('./lib/loot');
 const { gameFocused, focusGame } = require('./lib/gamewindow');
 const advisor = require('./lib/advisor');
+const { makeModel, MODELS } = require('./lib/model');
 const { parseBuild, resistsOf, defenceOf } = require('./lib/build');
 const worth = require('./lib/worth');
 const { makeArt, artName, hasArt } = require('./lib/art');
@@ -35,7 +36,7 @@ const DEFAULTS = {
   filterSource: '',
   sellGuard: true,
   logPath: '',
-  model: 'claude-opus-5-6', apiKey: '',
+  ai: 'auto', // which local model: auto, fast or smart
   voiceLang: 'english', speak: true, voice: '',
 };
 const FILE = () => path.join(app.getPath('userData'), 'settings.json');
@@ -44,6 +45,7 @@ function load() {
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(FILE(), 'utf8')); } catch { /* first run */ }
   S = { ...DEFAULTS, ...saved };
+  delete S.apiKey; delete S.model; // 0.1 kept a key for an online AI
   for (const k of ['keys', 'profile', 'alerts']) S[k] = { ...DEFAULTS[k], ...saved[k] };
 }
 function save() {
@@ -52,9 +54,6 @@ function save() {
   fs.renameSync(FILE() + '.tmp', FILE());
   queueFilter();
 }
-const seal = (t) => safeStorage.encryptString(t).toString('base64');
-const unseal = (t) => { if (!t) return ''; try { return safeStorage.decryptString(Buffer.from(t, 'base64')); } catch { return ''; } };
-const readKey = () => unseal(S.apiKey);
 
 // ---------- windows ----------
 let panel, hud, tray;
@@ -67,10 +66,22 @@ function worthNow() {
     endgame: n.act === 0 ? worth.endgameBosses().map((b) => ({ ...b, uniques: b.uniques.map(pic) })) : [] };
 }
 const publicState = () => ({
-  ...S, gear: Object.fromEntries(Object.entries(S.gear).map(([k, i]) => [k, pictured(i)])), worth: worthNow(), apiKey: undefined, hasKey: !!S.apiKey, update: live.update, zone: live.zone, compare: live.compare && { ...live.compare, a: pictured(live.compare.a), b: pictured(live.compare.b) }, mode: live.mode,
-  hookError: live.hookError, models: advisor.MODELS, tiers: Object.fromEntries(Object.entries(TIERS).map(([k, t]) => [k, { label: t.label, rgb: t.rgb, bases: t.bases || [] }])),
+  ...S, gear: Object.fromEntries(Object.entries(S.gear).map(([k, i]) => [k, pictured(i)])), worth: worthNow(), advisor: { ...ai?.state(aiPick()), pick: aiPick(), engine: live.engine, models: Object.fromEntries(Object.entries(MODELS).map(([k, m]) => [k, { label: m.label, gb: +(m.size / 1e9).toFixed(1) }])) }, update: live.update, zone: live.zone, compare: live.compare && { ...live.compare, a: pictured(live.compare.a), b: pictured(live.compare.b) }, mode: live.mode,
+  hookError: live.hookError, tiers: Object.fromEntries(Object.entries(TIERS).map(([k, t]) => [k, { label: t.label, rgb: t.rgb, bases: t.bases || [] }])),
   version: app.getVersion(), logFound: !!S.logPath && fs.existsSync(S.logPath),
 });
+// ---------- the local AI ----------
+let ai, vram = 0;
+// Linux only, for the tests: Electron's allocator there aborts on model-sized blocks, so plain Node runs the model instead.
+const nodeBrain = () => { const c = require('child_process').fork(path.join(__dirname, 'lib/brain.mjs'), [], { execPath: process.env.POR_NODE, stdio: 'ignore' }); return { send: (m) => c.send(m), onMessage: (f) => c.on('message', f), onExit: (f) => c.on('exit', f), kill: () => c.kill() }; };
+const spawnBrain = () => { if (process.env.POR_NODE) return nodeBrain(); const c = utilityProcess.fork(path.join(__dirname, 'lib/brain.mjs'), [], { serviceName: 'Advisor', stdio: 'ignore' }); return { send: (m) => c.postMessage(m), onMessage: (f) => c.on('message', f), onExit: (f) => c.on('exit', f), kill: () => c.kill() }; };
+const aiPick = () => (MODELS[S.ai] ? S.ai : vram >= 11.5 * 1024 ** 3 ? 'smart' : 'fast'); // the game needs most of a smaller card for itself
+function startAi() {
+  ai = makeModel({ dir: path.join(app.getPath('userData'), 'model'), fetch: (u, o) => net.fetch(u, o), spawn: spawnBrain, onChange: () => pushState() });
+  const c = spawnBrain(), end = setTimeout(() => c.kill(), 30_000); c.onExit(() => clearTimeout(end));
+  c.onMessage((m) => { if (m.probe) { vram = m.vram; live.engine = m; pushState(); } if (m.error) live.engine = m; c.kill(); }); c.send({ do: 'probe' });
+}
+
 const pushState = () => { const s = publicState(); send(panel, 'state', s); send(hud, 'state', s); };
 
 function makeWindows() {
@@ -232,7 +243,7 @@ function startHook() {
     const ours = panel.isFocused();
     if (!ours && !gameFocused()) return;
     if (matches(S.keys.overlay, e, type)) return panel.isVisible() ? hidePanel() : showPanel();
-    if (matches(S.keys.talk, e, type)) { talking = code; return send(hud, 'talk', true); }
+    if (matches(S.keys.talk, e, type)) { talking = code; ai.warm(aiPick()).catch(() => {}); return send(hud, 'talk', true); }
     if (!ours && matches(S.keys.compare, e, type)) return onCompareKey();
   };
   const release = (code) => { if (talking === code) { talking = null; send(hud, 'talk', false); } };
@@ -306,18 +317,16 @@ async function askAdvisor(question, spoken = false) {
   if (!question) return { error: 'Type or say a question first.' };
   if (live.busy) return { error: 'Still answering the last question.' };
   const out = (d) => { send(panel, 'answer', d); if (spoken || !panel.isVisible()) send(hud, 'answer', d); };
-  const apiKey = readKey();
-  if (!apiKey) { const d = { question, error: 'Add your Claude API key in Settings to ask questions. Comparing, sell warnings and loot alerts work without it.', done: true, speak: S.speak && spoken }; out(d); return d; }
   live.busy = true;
   out({ question, text: '', done: false });
   try {
-    const text = await advisor.ask({ apiKey, model: S.model, question, history: live.history,
+    const text = await advisor.ask({ brain: ai.brain(aiPick()), question, history: live.history,
       state: { profile: S.profile, zone: live.zone, gear: S.gear, lastCompare: live.compare, build: S.build, worth: worthNow() }, spoken, onText: (t) => out({ question, text: t, done: false, speak: S.speak && spoken }) });
     live.history.push({ role: 'user', content: question }, { role: 'assistant', content: text });
     const d = { question, text, done: true, speak: S.speak && spoken };
     out(d); return d;
   } catch (e) {
-    const d = { question, error: advisor.explainError(e), done: true, speak: S.speak && spoken };
+    const d = { question, error: e.message, done: true, speak: S.speak && spoken };
     out(d); return d;
   } finally { live.busy = false; }
 }
@@ -343,19 +352,17 @@ function startUpdater() {
 }
 
 // ---------- requests from the windows ----------
-const EDITABLE = new Set(['setupDone', 'profile', 'alerts', 'customBases', 'muted', 'filterSource', 'sellGuard', 'model', 'voiceLang', 'speak', 'voice']);
+const EDITABLE = new Set(['setupDone', 'profile', 'alerts', 'customBases', 'muted', 'filterSource', 'sellGuard', 'ai', 'voiceLang', 'speak', 'voice']);
 const handlers = {
   state: () => publicState(),
   set: (patch) => {
     for (const [k, v] of Object.entries(patch)) if (EDITABLE.has(k)) S[k] = v && typeof v === 'object' && !Array.isArray(v) ? { ...S[k], ...v } : v;
     save(); pushState();
   },
-  setKey: (key) => {
-    key = String(key || '').trim();
-    if (key && !safeStorage.isEncryptionAvailable()) return { error: "Windows can't encrypt the key on this account, so it wasn't saved." };
-    S.apiKey = key ? seal(key) : '';
-    save(); pushState(); return { ok: true };
-  },
+  aiDownload: () => { ai.download(aiPick()); },
+  aiCancel: () => ai.cancel(),
+  aiRemove: (id) => { if (MODELS[id]) ai.remove(id); },
+  aiStop: () => ai.stop(),
   bind: (slot) => { if (slot === null || slot in S.keys) live.captureKey = slot; },
   gearScan: () => { live.lastRing = null; hidePanel(); setMode('gear'); },
   gearClear: (slot) => { delete S.gear[slot]; save(); pushState(); },
@@ -405,8 +412,21 @@ ipcMain.handle('call', (e, name, arg) => {
   return handlers[name](arg);
 });
 
+// `--check-advisor=result.json`: downloads the model, asks one question and writes down what happened. The release build runs this on Windows.
+const CHECK = process.argv.find((a) => a.startsWith('--check-advisor='))?.split('=')[1];
+async function checkAdvisor() {
+  const r = { ok: false }, t = Date.now(), lap = () => Math.round((Date.now() - t) / 1000);
+  try {
+    startAi(); await ai.download('fast'); r.downloaded = lap(); const st = ai.state('fast'); if (st.status !== 'ready') throw new Error(st.error || st.status);
+    r.engine = await ai.warm('fast'); r.loaded = lap();
+    r.answer = await advisor.ask({ brain: ai.brain('fast'), question: 'How does deflect work?', state: { profile: DEFAULT_PROFILE, gear: {}, worth: worthNow() } }); r.answered = lap(); r.ok = /40\s?%/.test(r.answer);
+  } catch (e) { r.error = e.message; }
+  fs.writeFileSync(CHECK, JSON.stringify(r, null, 1)); ai?.unload(); app.exit(r.ok ? 0 : 1);
+}
+
 app.whenReady().then(() => {
   load();
+  if (CHECK) return void checkAdvisor();
   const picture = makeArt(path.join(app.getPath('userData'), 'art'), (u, o) => net.fetch(u, o));
   protocol.handle('app', (req) => {
     const rel = path.normalize(decodeURIComponent(new URL(req.url).pathname));
@@ -427,11 +447,12 @@ app.whenReady().then(() => {
   makeTray();
   try { startHook(); } catch (e) { live.hookError = `Hotkeys are off: ${e.message}`; }
   startLog();
+  startAi();
   startUpdater();
   // First run opens the setup; later runs wait quietly in the tray.
   panel.webContents.once('did-finish-load', () => { if (!S.setupDone || process.env.POR_SHOW) showPanel(); });
 });
 app.on('second-instance', () => showPanel());
 app.on('window-all-closed', () => {});
-app.on('before-quit', () => { app.isQuitting = true; try { hook?.stop(); } catch { /* already stopped */ } });
-if (process.env.POR_TEST) global.__por = { live, handlers, onCompareKey, runCompare, toast, setMode, get S() { return S; }, get panel() { return panel; }, get hud() { return hud; }, pushState, send, parseItem };
+app.on('before-quit', () => { app.isQuitting = true; ai?.unload(); try { hook?.stop(); } catch { /* already stopped */ } });
+if (process.env.POR_TEST) global.__por = { live, get ai() { return ai; }, handlers, onCompareKey, runCompare, toast, setMode, get S() { return S; }, get panel() { return panel; }, get hud() { return hud; }, pushState, send, parseItem };

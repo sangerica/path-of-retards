@@ -9,7 +9,7 @@ test('reads level, class, stats, skills, passives and gear', () => {
   assert.deepEqual(b.skills[0], { name: 'Lightning Arrow', supports: ['Martial Tempo'], main: true, on: true });
   const h = b.gear.helmet; assert.equal(h.name, 'Raven Visor'); assert.equal(h.props.evasion, 412); assert.equal(h.stats.life, 84); assert.equal(h.stats.cold, 12); assert.equal(h.mods[0].kind, 'rune'); assert.equal(h.mods.length, 3);
   assert.deepEqual(resistsOf(b.stats), { fire: 81, cold: null, lightning: null, chaos: null }); assert.equal(defenceOf(b.stats), 'evasion');
-  assert.match(gameState({ profile: DEFAULT_PROFILE, gear: b.gear, build: b }), /Lightning Arrow \[Martial Tempo\]/);
+  assert.match(gameState({ profile: DEFAULT_PROFILE, gear: b.gear, build: b }), /Lightning Arrow \[supports: Martial Tempo\]/);
 });
 test('an imported weapon never triggers a false sell warning', () => assert.equal(sellCheck(parseItem(S.bow), parseBuild(c).gear), null));
 test('explains codes it cannot use', () => {

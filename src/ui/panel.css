@@ -57,6 +57,7 @@ input::placeholder,textarea::placeholder{color:#626970}select{appearance:none;pa
 .skills small{color:var(--mute);margin-left:auto;font-size:12.500px;text-align:right}.skills b{font-weight:500;white-space:nowrap}
 .blank{padding:30px;text-align:center;color:var(--mute)}.blank h2{color:var(--text)}.blank .row{justify-content:center;margin-top:16px}.blank p{max-width:56ch;margin:0 auto}
 
+.bar{height:6px;border-radius:3px;background:#22282d;overflow:hidden}.bar i{display:block;height:100%;background:var(--good);transition:width .3s}
 /* what matters now */
 .now{display:grid;grid-template-columns:repeat(auto-fill,minmax(258px,1fr));gap:10px}
 .want{display:flex;align-items:center;gap:12px;padding:9px 10px 9px 12px;min-height:66px}.want .art,.want .noart{width:44px;height:48px;flex:none}.want .noart{display:grid;place-items:center;font-size:0}

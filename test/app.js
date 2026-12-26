@@ -85,7 +85,13 @@ const until = async (what, f, ms = 8000) => { for (const t = Date.now(); Date.no
     await until('an update is offered', async () => /Update to 9\.9\.9/.test(await panel.locator('.upd').textContent()));
 
     // questions
-    await main((p) => p.handlers.ask('hello')); await until('asking without a key explains what to do', async () => /Add your Claude API key/.test(await panel.locator('#log').textContent()));
+await main((p) => p.handlers.ask('hello')); await until('asking without the model explains what to do', async () => /Download the advisor first/.test(await panel.locator('#log').textContent()));
+    await until('the AI engine loads inside the app', () => main((p) => !!p.live.engine?.probe), 30000);
+    if (process.env.POR_MODEL) { // a real model file: a full question and answer inside the app
+      fs.mkdirSync(path.join(tmp, 'model'), { recursive: true }); fs.symlinkSync(process.env.POR_MODEL, path.join(tmp, 'model', 'Qwen3.5-4B-Q4_K_M.gguf')); await main((p) => p.handlers.set({ ai: 'fast' })); await main((p) => { p.handlers.ask('How does deflect work?'); });
+      await until('the local AI answers inside the app', async () => /40\s?%/.test(await panel.locator('#log').textContent()) && main((p) => !p.live.busy), 150000); await main((p) => p.send(p.panel, 'tab', 'ask')); await shot(panel, 'real-answer');
+      console.log('     answer:', await main((p) => p.live.history.at(-1).content));
+    }
     console.log(process.exitCode ? 'FAILED' : 'ALL PASSED');
   } catch (e) { console.error('FAIL', e.message, await game.evaluate(() => ({ over, copies, focus: document.hasFocus(), keys: window.keys })), x('getwindowfocus', 'getwindowname')); await screenShot('fail'); process.exitCode = 1; }
   await app.evaluate(({ app: a }) => a.exit(0)).catch(() => {}); await browser.close(); feed.close(); wm.forEach((p) => p.kill()); process.exit();

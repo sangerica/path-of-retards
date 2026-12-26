@@ -145,9 +145,14 @@ const buildRows = () => { const p = S.profile, up = (x) => set({ profile: x });
     field('Level', 'Follows the game once its log is found.', h('input', { type: 'number', min: 1, max: 100, value: p.level, style: 'width:74px', 'aria-label': 'Level', onchange: (e) => up({ level: Math.max(1, Math.min(100, +e.target.value || 1)) }) })),
     field('Resistances', 'Totals, including anything past 75%.', h('div', { class: 'res' }, ['fire', 'cold', 'lightning', 'chaos'].map((r) => h('label', { style: `--c:var(--${r})` }, r[0].toUpperCase() + r.slice(1), h('input', { type: 'number', placeholder: '%', value: p.resists[r] ?? '', onchange: (e) => up({ resists: { ...p.resists, [r]: e.target.value === '' ? null : +e.target.value } }) }))))),
     field('Notes for the advisor', 'Plans, budget, playstyle.', h('input', { style: 'width:100%', value: p.build || '', placeholder: 'Saving for a new bow', 'aria-label': 'Notes for the advisor', onchange: (e) => up({ build: e.target.value.slice(0, 600) }) }))); };
-const keyField = () => { const input = h('input', { type: 'password', class: 'grow', placeholder: S.hasKey ? 'A key is saved' : 'sk-ant-…', 'aria-label': 'Claude API key', autocomplete: 'off' }), note = h('div', { class: 'note' });
-  const saveKey = async (v) => { const r = await por.call('setKey', v); note.className = 'note ' + (r.error ? 'bad' : 'good'); note.textContent = r.error || (v ? 'Key saved.' : 'Key removed.'); input.value = ''; };
-  return field('Claude API key', 'From platform.claude.com. Questions are billed to your own account. The key never leaves this PC except to ask Claude.', h('div', { class: 'row', style: 'width:100%' }, input, btn('Save key', () => input.value.trim() && saveKey(input.value)), S.hasKey && h('button', { class: 'link', onclick: () => saveKey('') }, 'Remove')), note); };
+const AI_HINT = { fast: 'Quick on almost any gaming PC.', smart: 'Better reasoning. Wants a 12 GB graphics card or plenty of free memory.' };
+function aiRows() {
+  const a = S.advisor, m = a.models[a.pick], other = a.have.filter((k) => k !== a.pick), busy = a.status === 'downloading' || a.status === 'checking';
+  const get = { none: () => btn(`Download the advisor (${m.gb} GB)`, () => por.call('aiDownload'), 'main', 'download'), error: () => btn('Try again', () => por.call('aiDownload'), 'main', 'download'), ready: () => h('div', { class: 'row' }, h('span', { style: 'color:var(--good)' }, 'Ready'), h('button', { class: 'link', onclick: () => por.call('aiRemove', a.pick) }, 'Delete it')),
+    checking: () => h('div', { class: 'note' }, 'Checking the download'), downloading: () => h('div', { style: 'width:100%' }, h('div', { class: 'bar', role: 'progressbar', 'aria-valuenow': a.percent, 'aria-label': 'Download' }, h('i', { style: `width:${a.percent}%` })), h('div', { class: 'row', style: 'margin-top:8px' }, h('span', { class: 'grow note' }, `${a.percent}% of ${m.gb} GB`), h('button', { class: 'link', onclick: () => por.call('aiCancel') }, 'Pause'))) }[a.status];
+  return h('div', { class: 'card list' }, field('The advisor', "An AI that runs on this PC. It's free, needs no account or key, and your questions never leave your computer.", get(), a.error && h('div', { class: 'note bad' }, a.error), other.length > 0 && !busy && h('button', { class: 'link', onclick: () => other.forEach((k) => por.call('aiRemove', k)) }, `Delete the ${a.models[other[0]].label} model to free ${a.models[other[0]].gb} GB`)),
+    !busy && field('Model', AI_HINT[a.pick], options({ auto: `Best for this PC (${m.label})`, ...Object.fromEntries(Object.entries(a.models).map(([k, x]) => [k, `${x.label}, ${x.gb} GB`])) }, S.ai, (v) => set({ ai: v }), 'Model')));
+}
 const voicePicker = () => { const list = speechSynthesis.getVoices(); return h('div', { class: 'row' }, options(Object.fromEntries([['', 'Match my language'], ...list.map((v) => [v.name, `${v.name} (${v.lang})`])]), S.voice, (v) => set({ voice: v }), 'Voice'),
   btn('Test voice', () => { speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance('Exalted Orb on the ground. Pick it up.'); const v = list.find((x) => x.name === S.voice); if (v) { u.voice = v; u.lang = v.lang; } speechSynthesis.speak(u); })); };
 speechSynthesis.onvoiceschanged = () => S && render();
@@ -159,14 +164,14 @@ const alertRows = () => { const note = h('div', { class: 'note' }), src = h('sel
   h('div', { class: 'card list', style: 'margin-top:16px' }, field('Build on your filter', 'Your own file is never changed.', src), field('Loot filter', "Covers every act, so levelling needs no reload. After you change gear, reload it in the game's options.", h('div', { class: 'row' }, btn('Show a test alert', () => por.call('testAlert')), btn('Save loot filter', async () => { const r = await por.call('writeFilter'); note.className = 'note ' + (r.error ? 'bad' : 'good'); note.textContent = r.error || `Saved. In game, open Options, find Item Filter and pick ${r.name}.`; }, 'main')), note))]; };
 const renderAlerts = () => $('#alerts').replaceChildren(wrap(nowBlock(), sec('How alerts look'), h('p', { class: 'lead' }, "The game doesn't tell other apps what dropped. A loot filter paints these items in the colours below, and the overlay watches your screen for them."), alertRows(),
   h('div', { class: 'card list', style: 'margin-top:16px' }, field('Watch my screen', 'Looks for those colours twice a second. Nothing is saved or sent.', toggle(S.alerts.scan, (v) => set({ alerts: { scan: v } }), 'Watch my screen')), field('Alert sound', null, toggle(S.alerts.sound, (v) => set({ alerts: { sound: v } }), 'Alert sound')))));
-const renderSettings = () => $('#settings').replaceChildren(wrap(h('h2', { class: 'sec', style: 'margin-top:0' }, 'Buttons'), keyRows(), sec('Your build'), buildRows(), sec('Advisor'), h('div', { class: 'card list' }, keyField(), field('AI model', null, options(S.models, S.model, (v) => set({ model: v }), 'AI model')),
+const renderSettings = () => $('#settings').replaceChildren(wrap(h('h2', { class: 'sec', style: 'margin-top:0' }, 'Buttons'), keyRows(), sec('Your build'), buildRows(), sec('Advisor'), aiRows(), sec('Voice'), h('div', { class: 'card list' },
   field('Language you speak', 'Speech becomes text on your PC. The first use downloads about 80 MB.', options(Object.fromEntries(LANGS.map((l) => [l, l[0].toUpperCase() + l.slice(1)])), S.voiceLang, (v) => set({ voiceLang: v }), 'Language you speak')), field('Speak answers', 'When you ask by voice, the advisor talks back.', toggle(S.speak, (v) => set({ speak: v }), 'Speak answers')), field('Voice', 'Uses the voices installed in Windows. Add more in Windows speech settings.', voicePicker())),
 sec('Game'), h('div', { class: 'card list' }, field('Game log', S.logFound ? 'Found. Zone and level come from here.' : "Not found. Sell warnings need it to know you're in town.", btn('Find Client.txt', () => por.call('pickLog')), S.logPath && h('div', { class: 'note', style: 'overflow-wrap:anywhere;text-align:right' }, S.logPath))),
 h('div', { class: 'row', style: 'margin-top:22px' }, h('span', { class: 'grow', style: 'color:var(--mute);font-size:13px' }, `Early access ${S.version}. Fan-made, not affiliated with Grinding Gear Games.`), btn('Quit the app', () => por.call('quit')))));
 
 // ---------- first run ----------
 const STEPS = [['Buttons', 'Choose your buttons', "You'll use these three while you play.", keyRows], ['Build', 'What are you playing?', 'Import a build, or set the basics by hand. This decides which stats count when items are compared.', () => [importBox(), h('div', { style: 'height:16px' }), buildRows()]],
-  ['Loot alerts', 'What should we shout about?', 'The overlay warns you when one of these drops.', alertRows], ['Advisor', 'Connect the advisor', 'Questions go to Claude. You can skip this: comparing, sell warnings and loot alerts work without it.', () => h('div', { class: 'card list' }, keyField())]];
+  ['Loot alerts', 'What should we shout about?', 'The overlay warns you when one of these drops.', alertRows], ['Advisor', 'Get the advisor', 'One download, then it works offline. You can finish setup while it downloads. Comparing, sell warnings and loot alerts work without it.', aiRows]];
 function renderSetup() {
   $('#setup').classList.toggle('on', !S.setupDone); $('#app').classList.toggle('first', !S.setupDone);
   if (S.setupDone) return $('#setup').replaceChildren();
@@ -179,6 +184,7 @@ function render(force) {
   // Redrawing under someone's cursor would throw away what they're typing.
   const typing = document.activeElement?.matches('input:not([type=checkbox]),textarea') && document.activeElement.id !== 'q';
   renderSide(); renderTop(); renderRail();
+  if (!current) starters(); // shows how the download is going
   if (typing && !force) return;
   const at = Object.fromEntries([...document.querySelectorAll('section')].map((s) => [s.id, s.scrollTop])), st = $('#setup .scroll')?.scrollTop || 0;
   renderSetup(); renderHome(); renderCompare(); renderGear(); renderAlerts(); renderImport(); renderSettings();
@@ -188,8 +194,8 @@ function render(force) {
 }
 
 // ---------- conversation ----------
-const STARTERS = ['What should I upgrade next?', "How do I get past the boss I'm stuck on?", 'Which currency should I save, and which should I spend?'];
-const starters = () => $('#log').replaceChildren(h('h2', { style: 'margin-top:12vh;font-size:24px' }, 'What do you need, Exile?'), h('p', { class: 'lead' }, 'The advisor knows your level, build and saved gear, and looks up current game data.'), h('div', { id: 'starters' }, STARTERS.map((q) => h('button', { class: 'card', onclick: () => ask(q) }, q))));
+const STARTERS = ['What should I upgrade next?', 'Which supports am I missing on my main skill?', 'What should I look for on my next pair of boots?'];
+const starters = () => $('#log').replaceChildren(h('h2', { style: 'margin-top:12vh;font-size:24px' }, 'What do you need, Exile?'), h('p', { class: 'lead' }, 'The advisor knows your level, build and saved gear, and looks things up in the current game data. It runs on your PC.'), S?.advisor.status !== 'ready' && h('div', { style: 'margin:0 0 18px' }, aiRows()), h('div', { id: 'starters' }, STARTERS.map((q) => h('button', { class: 'card', onclick: () => ask(q) }, q))));
 let current = null;
 function onAnswer(d) {
   if (!current || current.q !== d.question || current.done) {

@@ -35,7 +35,18 @@ You choose the three buttons the first time you open the app. Side mouse buttons
 4. Follow the setup. Import a build or use **Save my worn gear** so sell warnings have something to compare against.
 5. For loot alerts, press **Save loot filter**, then pick **PathOfRetards** in the game's item filter options.
 
-The advisor and voice questions need a [Claude API key](https://platform.claude.com), billed to your own account. Everything else works without one.
+## The advisor
+
+The advisor is an AI that runs on your PC. It's free, needs no account or key, and works offline after one download.
+
+| Model | Download | Good for |
+| --- | --- | --- |
+| Fast | 2.7 GB | Almost any gaming PC |
+| Smart | 5.7 GB | A 12 GB graphics card, or plenty of free memory |
+
+The app picks one for your PC, and you can change it in Settings. It uses your graphics card if there's room next to the game, and your processor if not, which is slower. After ten quiet minutes it gives the memory back.
+
+A model this size doesn't know Path of Exile 2 well by itself, so the app doesn't rely on its memory. For each question it looks up the right pages in a reference book built from the current game files (gems, supports, uniques, modifiers and their tiers, passives, currency, bosses, game terms), and works out your weak spots in code. The model turns that into an answer. It can still be wrong, so check before you spend anything valuable.
 
 ## Limits
 
@@ -47,6 +58,7 @@ The advisor and voice questions need a [Claude API key](https://platform.claude.
 - **Numbers come from Path of Building.** The app shows what was in your code. It doesn't recalculate when you change gear.
 - **Boss bonuses are incomplete.** Only the ones several guides agree on are listed. Normal monsters and bosses share the same drop pool by area level, so the picks go by that.
 - **Some newer items have no picture yet.** They're missing from the export the app uses.
+- **The advisor has no live prices or build guides.** It knows what the game files say, not what the market or the community thinks today.
 - **Main monitor only.**
 
 ## How it reads the game
@@ -61,13 +73,11 @@ Third-party tools are always at your own risk. Grinding Gear Games decides what 
 
 ## Your data
 
-- Speech is turned into text on your PC. The speech model (about 80 MB) is downloaded once from Hugging Face.
-- When you ask a question, the question, your build, level, zone, saved gear and last comparison go to Anthropic. Nothing else goes to them.
+- Your questions, build and answers never leave your PC. The AI model and the speech model (about 80 MB) are each downloaded once from Hugging Face.
 - There's no account and no server of ours. Your build, gear and settings stay on your PC.
 - Item pictures are downloaded from a public export of the game files on GitHub, or from the game's own image server, the first time each one is shown. After that they're kept on your PC.
 - Answers are spoken with the voices installed in Windows.
 - The app asks GitHub for new versions when it starts and every four hours.
-- Your API key is encrypted with Windows' own protection and stays on your PC.
 - Buttons are detected with a system-wide key listener. It only reacts to the keys you chose, plus Ctrl and Esc, and records nothing.
 
 ## Build it yourself
@@ -85,4 +95,6 @@ npm run dist
 
 Fan-made. Not affiliated with or endorsed by Grinding Gear Games. The code is under the MIT licence. Item art and game data belong to Grinding Gear Games and aren't covered by it. The app downloads the art instead of shipping it. Screenshots show made-up item rolls and answers.
 
-Game data comes from [repoe-fork/poe2](https://github.com/repoe-fork/poe2) and [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). Run `node scripts/gamedata.js` after a game patch to refresh it.
+Game data comes from [repoe-fork/poe2](https://github.com/repoe-fork/poe2) and [Path of Building 2](https://github.com/PathOfBuildingCommunity/PathOfBuilding-PoE2). Run `node scripts/gamedata.js` and `node scripts/knowledge.js` after a game patch to refresh it.
+
+The advisor runs [Qwen3.5](https://huggingface.co/Qwen) (Apache 2.0) through [node-llama-cpp](https://github.com/withcatai/node-llama-cpp) (MIT). `node test/exam.js model.gguf` asks it questions with known answers and marks them.
